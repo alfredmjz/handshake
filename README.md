@@ -22,19 +22,18 @@ administrator session. Remove the administrator connection from the environment.
 in ignored .env.local for development and the server environment for hosting.
 
 ```
-HANDSHAKE_APP_DATABASE_URL=postgresql://handshake_app:...@.../neondb?sslmode=verify-full
-HANDSHAKE_API_DATABASE_URL=postgresql://handshake_api:...@.../neondb?sslmode=verify-full
+HANDSHAKE_APP_DATABASE_URL=postgresql://handshake_dev_app:...@.../neondb?sslmode=verify-full
+HANDSHAKE_API_DATABASE_URL=postgresql://handshake_dev_api:...@.../neondb?sslmode=verify-full
 HANDSHAKE_CODE_SECRET=<random 32-byte secret>
 RESEND_API_KEY=...
-HANDSHAKE_FROM="Handshake <noreply@handshake-app.ca>"
 HANDSHAKE_ORIGIN=http://localhost:5173
 ```
 
 Run `bun run dev` and open http://localhost:5173. Set HANDSHAKE_ORIGIN to the public HTTPS origin
 without a trailing slash when hosted. The Resend key must allow sending from handshake-app.ca.
 For local delivery, set HANDSHAKE_DEV_MAIL_KEY in .env.local to a Handshake sending key authorized for
-the domain in HANDSHAKE_FROM. Optionally restrict it to one address with HANDSHAKE_DEV_MAIL_RECIPIENT.
-The hosted function always uses RESEND_API_KEY.
+handshake-app.ca. Optionally restrict it to one address with HANDSHAKE_DEV_MAIL_RECIPIENT.
+The hosted function sends as Handshake <noreply@handshake-app.ca> through the Resend API using RESEND_API_KEY.
 Sign-in codes and links expire together after one hour. Sessions renew on use and expire after 90 days
 of inactivity. Accounts start fresh with a separate device cache. For local Postgres only (127.0.0.1,
 port 55322), set HANDSHAKE_DEV_ACCOUNTS=1 and VITE_DEV_ACCOUNTS=1 to use the account switcher.
@@ -42,7 +41,7 @@ port 55322), set HANDSHAKE_DEV_ACCOUNTS=1 and VITE_DEV_ACCOUNTS=1 to use the acc
 ## Vercel and Neon branches
 
 Git pushes to non-production branches use Vercel Preview. Keep the two database URLs, HANDSHAKE_CODE_SECRET,
-HANDSHAKE_FROM and RESEND_API_KEY scoped to all Preview branches and Development. Preview links use the
+and RESEND_API_KEY shared across Development and all Preview branches. Preview links use the
 deployment's VERCEL_URL. Keep Vercel system variables enabled. The legacy VITE_SUPABASE variables are unused.
 
 Local development, Vercel Development and every Preview share the Neon dev branch. Use dedicated

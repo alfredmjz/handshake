@@ -193,7 +193,7 @@ export function verificationMailer(
 			method: "POST",
 			headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
 			body: JSON.stringify({
-				from: mail.HANDSHAKE_FROM ?? "Handshake <noreply@handshake-app.ca>",
+				from: "Handshake <noreply@handshake-app.ca>",
 				to: [email],
 				subject: "Your Handshake code",
 				text,

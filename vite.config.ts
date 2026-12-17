@@ -14,7 +14,6 @@ export default defineConfig({
 				const env = loadEnv(server.config.mode, server.config.envDir, [
 					"HANDSHAKE_APP_DATABASE_URL",
 					"HANDSHAKE_CODE_SECRET",
-					"HANDSHAKE_FROM",
 					"HANDSHAKE_DEV_MAIL_",
 					"RESEND_API_KEY",
 				]);
@@ -25,7 +24,6 @@ export default defineConfig({
 					for (const key of [
 						"HANDSHAKE_APP_DATABASE_URL",
 						"HANDSHAKE_CODE_SECRET",
-						"HANDSHAKE_FROM",
 						"RESEND_API_KEY",
 						"HANDSHAKE_DEV_MAIL_KEY",
 						"HANDSHAKE_DEV_MAIL_RECIPIENT",

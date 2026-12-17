@@ -9,12 +9,12 @@ const config = {
 };
 for (const local of [true, false]) {
 	test(
-		"verification email uses the configured sender and " + (local ? "development" : "server") + " credentials",
+		"verification email uses the Handshake sender and " + (local ? "development" : "server") + " credentials",
 		async () => {
 			const send = verificationMailer(local, config, async (_, init) => {
 				expect(new Headers(init.headers).get("authorization")).toBe(local ? "Bearer dev-key" : "Bearer server-key");
 				const message = JSON.parse(String(init.body));
-				expect(message.from).toBe(config.HANDSHAKE_FROM);
+				expect(message.from).toBe("Handshake <noreply@handshake-app.ca>");
 				expect(message.to).toEqual(["me@example.test"]);
 				expect(message.html).toContain("12345678");
 				expect(message.html).toContain("https://example.test/sign-in/link?token_hash=token");
@@ -36,7 +36,7 @@ for (const [status, message, expected] of [
 		await expect(send("me@example.test", "12345678")).rejects.toThrow(expected);
 	});
 }
-test("defaults to the Handshake sender", async () => {
+test("uses the Handshake sender without a local override", async () => {
 	const send = verificationMailer(true, { RESEND_API_KEY: "test" }, async (_, init) => {
 		expect(JSON.parse(String(init.body)).from).toBe("Handshake <noreply@handshake-app.ca>");
 		return Response.json({ id: "sent" });
