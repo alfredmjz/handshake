@@ -15,15 +15,9 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { List, ListRow } from "@/components/ui/list";
-import {
-	changeName,
-	changePicture,
-	deleteMyAccount,
-	finishEmailChange,
-	startEmailChange,
-	useCurrentUser,
-} from "@/lib/auth";
+import { changeName, changePicture, deleteMyAccount, finishEmailChange, useCurrentUser } from "@/lib/auth";
 import { useCommit } from "@/lib/changes";
+import { formatCountdown, useVerificationEmail } from "@/lib/resend-cooldown";
 import { CODE_LENGTH } from "@/lib/emailed-code";
 import { joinNames } from "@/lib/group-view";
 import { myOpenMemberships, useMyPicture } from "@/lib/members";
@@ -156,6 +150,24 @@ function EmailRow() {
 	const [currentCode, setCurrentCode] = useState("");
 	const [newCode, setNewCode] = useState("");
 	const [busy, setBusy] = useState(false);
+	const { wait, resume, request } = useVerificationEmail("change", email);
+	const sendLabel = resume ? "Enter the codes" : wait > 0 ? `Send codes in ${formatCountdown(wait)}` : "Send codes";
+	async function send() {
+		if (busy || !online) return;
+		setBusy(true);
+		try {
+			const result = await request();
+			if (result === "wait" || (result === "resume" && step !== "email")) return;
+
+			setNewCode("");
+			setCurrentCode("");
+			setStep("codes");
+		} catch (error) {
+			toast.error(...failureNotice(error, "Couldn't send the codes"));
+		} finally {
+			setBusy(false);
+		}
+	}
 
 	const reset = (next: boolean) => {
 		setOpen(next);
@@ -170,18 +182,14 @@ function EmailRow() {
 	const codesIn = codeIn(currentCode) && codeIn(newCode);
 
 	async function submit() {
+		if (step === "email") return send();
 		setBusy(true);
 		try {
-			if (step === "email") {
-				await startEmailChange(email);
-				setStep("codes");
-			} else {
-				await finishEmailChange({ currentCode, newEmail: email, newCode });
-				toast.success("Email changed", { description: `Sign in with ${email.trim()} from now on.` });
-				reset(false);
-			}
+			await finishEmailChange({ currentCode, newEmail: email, newCode });
+			toast.success("Email changed", { description: `Sign in with ${email.trim()} from now on.` });
+			reset(false);
 		} catch (error) {
-			toast.error(...failureNotice(error, step === "email" ? "Couldn't send the codes" : "That didn't work"));
+			toast.error(...failureNotice(error, "That didn't work"));
 		} finally {
 			setBusy(false);
 		}
@@ -203,8 +211,8 @@ function EmailRow() {
 				onOpenChange={reset}
 				title="Your email"
 				description={step === "email" ? "You'll sign in with the new one." : "Each address got a code. Enter both."}
-				submitLabel={busy ? "Working…" : step === "email" ? "Send codes" : "Change email"}
-				canSubmit={online && !busy && (step === "email" ? valid : codesIn)}
+				submitLabel={busy ? "Working…" : step === "email" ? sendLabel : "Change email"}
+				canSubmit={online && !busy && (step === "email" ? valid && (wait === 0 || resume) : codesIn)}
 				onSubmit={submit}
 			>
 				{step === "email" ? (
@@ -212,6 +220,7 @@ function EmailRow() {
 						<Input
 							id="new-email"
 							type="email"
+							disabled={busy}
 							autoComplete="email"
 							autoFocus
 							value={email}
@@ -242,6 +251,17 @@ function EmailRow() {
 							/>
 						</Field>
 					</>
+				)}
+				{step === "codes" && (
+					<Button
+						type="button"
+						variant="outline"
+						className="w-full tabular-nums"
+						disabled={busy || !online || wait > 0}
+						onClick={() => void send()}
+					>
+						{wait > 0 ? `Resend codes in ${formatCountdown(wait)}` : "Resend codes"}
+					</Button>
 				)}
 			</EditorDialog>
 		</>

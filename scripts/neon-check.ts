@@ -9,8 +9,10 @@ if (!url || process.env.HANDSHAKE_TEST_HOST !== new URL(url).hostname)
 	throw Error("Set HANDSHAKE_TEST_HOST to your test database host");
 if (new URL(url).hostname.endsWith(".neon.tech")) await verifyBranches(process.env, "development");
 const sql = new SQL({ url, prepare: false });
+let deliveries = 0;
 const inbox = new Map<string, { code: string; link?: string }>();
 const handle = createHandler(sql, crypto.randomUUID(), async (email, code, link) => {
+	deliveries++;
 	inbox.set(email, { code, link });
 	if (inbox.has(next) && email !== next) throw Error("Simulated lost acknowledgement");
 });
@@ -35,6 +37,10 @@ try {
 	const guest = await call("guest");
 	access = guest.access;
 	await call("change", { email });
+	const pending = await call("change", { email });
+	assert.ok(pending.resume && pending.retryAfter > 0 && pending.retryAfter <= 60);
+	assert.equal((await call("change", { email: next })).resume, false);
+	assert.equal(deliveries, 1);
 	await call("confirm", { email, code: "wrong" }, true);
 	const member = await call("confirm", { email, code: inbox.get(email)!.code });
 	assert.equal(member.id, guest.user.id);
@@ -46,6 +52,19 @@ try {
 	await call("logout");
 	await call("me", {}, true);
 	await call("send", { email: next });
+	const before = deliveries;
+	const retry = await call("send", { email: next.toUpperCase() });
+	assert.ok(retry.resume && retry.retryAfter > 0 && retry.retryAfter <= 60);
+	assert.equal(deliveries, before);
+	if (process.argv.includes("--wait-for-resend")) {
+		const original = inbox.get(next)!.link;
+		await Bun.sleep(60_000);
+		await call("send", { email: next });
+		assert.equal(deliveries, before + 1);
+		assert.notEqual(inbox.get(next)!.link, original);
+		await call("verify", { link: original }, true);
+		console.log("Resend after one minute passed, previous link rejected");
+	}
 	const link = inbox.get(next)!.link;
 	const active = await call("verify", { link });
 	assert.equal(active.user.id, member.id);

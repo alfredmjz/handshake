@@ -7,7 +7,8 @@ import { MyGuestCodes } from "@/components/guest-code";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { finishKeepMyData, startEmailChange } from "@/lib/auth";
+import { finishKeepMyData } from "@/lib/auth";
+import { formatCountdown, useVerificationEmail } from "@/lib/resend-cooldown";
 import { CODE_LENGTH } from "@/lib/emailed-code";
 import { useOnline } from "@/lib/online";
 import { failureNotice, isServerError, NEEDS_CONNECTION } from "@/lib/online-outcome";
@@ -22,6 +23,23 @@ export function GuestBanner() {
 	const [email, setEmail] = useState("");
 	const [code, setCode] = useState("");
 	const [busy, setBusy] = useState(false);
+	const { wait, resume, request } = useVerificationEmail("change", email);
+	const sendLabel = resume ? "Enter the code" : wait > 0 ? `Send code in ${formatCountdown(wait)}` : "Send code";
+	async function send() {
+		if (busy || !online) return;
+		setBusy(true);
+		try {
+			const result = await request();
+			if (result === "wait" || (result === "resume" && step !== "email")) return;
+
+			setCode("");
+			setStep("code");
+		} catch (error) {
+			toast.error(...failureNotice(error, "Couldn't send the code"));
+		} finally {
+			setBusy(false);
+		}
+	}
 
 	function close(next: boolean) {
 		setOpen(next);
@@ -38,32 +56,22 @@ export function GuestBanner() {
 	}
 
 	async function submit(token = code) {
+		if (step === "email") return send();
 		setBusy(true);
 		try {
-			if (step === "email") {
-				await startEmailChange(email);
-				setStep("code");
-			} else {
-				await finishKeepMyData(email, token);
-				kept();
-			}
+			await finishKeepMyData(email, token);
+			kept();
 		} catch (error) {
-			toast.error(
-				...failureNotice(
-					error,
-					step === "email"
-						? "Couldn't send the code"
-						: isServerError(error)
-							? "Couldn't keep your data"
-							: "That code didn't work"
-				)
-			);
+			toast.error(...failureNotice(error, isServerError(error) ? "Couldn't keep your data" : "That code didn't work"));
 		} finally {
 			setBusy(false);
 		}
 	}
 
-	const ready = online && !busy && (step === "email" ? email.trim().includes("@") : code.length >= CODE_LENGTH);
+	const ready =
+		online &&
+		!busy &&
+		(step === "email" ? email.trim().includes("@") && (wait === 0 || resume) : code.length >= CODE_LENGTH);
 
 	return (
 		<>
@@ -89,7 +97,7 @@ export function GuestBanner() {
 				description={
 					step === "email" ? "Add your email and your groups stay yours." : `We sent a code to ${email.trim()}.`
 				}
-				submitLabel={busy ? "Checking…" : step === "email" ? "Send code" : "Keep my data"}
+				submitLabel={busy ? "Checking…" : step === "email" ? sendLabel : "Keep my data"}
 				canSubmit={ready}
 				onSubmit={submit}
 				secondary={
@@ -105,6 +113,7 @@ export function GuestBanner() {
 						<Input
 							id="keep-email"
 							type="email"
+							disabled={busy}
 							autoComplete="email"
 							required
 							value={email}
@@ -121,6 +130,17 @@ export function GuestBanner() {
 							ready={online && !busy}
 						/>
 					</Field>
+				)}
+				{step === "code" && (
+					<Button
+						type="button"
+						variant="outline"
+						className="w-full tabular-nums"
+						disabled={busy || !online || wait > 0}
+						onClick={() => void send()}
+					>
+						{wait > 0 ? `Resend code in ${formatCountdown(wait)}` : "Resend code"}
+					</Button>
 				)}
 			</EditorDialog>
 		</>

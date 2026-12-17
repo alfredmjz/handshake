@@ -99,8 +99,12 @@ export function createHandler(sql: SQL, secret: string, mail: Mail, local = fals
 						link = change ? null : token();
 					const [sent] =
 						await tx`insert into auth.codes(target,email,digest,link,change_for) values(${target},${email},${digest(target, email, code, current)},${link ? hash(link) : null},${change ? user.id : null})
- on conflict(target) do update set email=excluded.email,digest=excluded.digest,link=excluded.link,attempts=0,issued=now() where auth.codes.issued<now()-interval '60 seconds' returning target`;
-					if (!sent) throw new Failure("Wait a minute before requesting another code");
+ on conflict(target) do update set email=excluded.email,digest=excluded.digest,link=excluded.link,attempts=0,issued=now() where auth.codes.issued<=now()-interval '60 seconds' returning target`;
+					if (!sent) {
+						const [pending] =
+							await tx`select ceil(extract(epoch from issued + interval '60 seconds' - now()))::int as seconds, email, attempts from auth.codes where target=${target}`;
+						return { retryAfter: pending.seconds, resume: pending.email === email && pending.attempts < 5 };
+					}
 					return async () => {
 						await mail(email, code, link ?? undefined);
 						if (current) await mail(user.email, current);

@@ -66,9 +66,6 @@ export function useAuthState(): AuthState {
 export async function signInAsGuest(): Promise<void> {
 	await login("guest");
 }
-export async function startEmailChange(email: string): Promise<void> {
-	await call("change", { email });
-}
 export async function finishKeepMyData(email: string, code: string) {
 	await update("confirm", { email, code: code.trim() });
 }
