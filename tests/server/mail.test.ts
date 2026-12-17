@@ -57,3 +57,28 @@ test("preview links return to the sending deployment even with a configured prod
 	);
 	await send("me@example.test", "12345678", "token");
 });
+
+test("only retries the failed recipient with the same delivery key and message", async () => {
+	const requests: RequestInit[] = [];
+	const send = verificationMailer(false, config, async (_, init) => {
+		requests.push(init);
+		return new Response(null, { status: requests.length === 2 ? 503 : 200 });
+	});
+	await send("new@example.test", "12345678");
+	await send("old@example.test", "87654321");
+	expect(requests).toHaveLength(3);
+	const keys = requests.map((r) => new Headers(r.headers).get("Idempotency-Key"));
+	expect(keys[1]).toBeTruthy();
+	expect(keys[0]).not.toBe(keys[1]);
+	expect(keys[1]).toBe(keys[2]);
+	expect(requests[1].body).toBe(requests[2].body);
+});
+test("limits retries when delivery cannot be confirmed", async () => {
+	let attempts = 0;
+	const send = verificationMailer(false, config, async () => {
+		attempts++;
+		throw Error("offline");
+	});
+	await expect(send("me@example.test", "12345678")).rejects.toThrow("uncertain");
+	expect(attempts).toBe(2);
+});

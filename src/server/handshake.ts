@@ -101,9 +101,10 @@ export function createHandler(sql: SQL, secret: string, mail: Mail, local = fals
 						await tx`insert into auth.codes(target,email,digest,link,change_for) values(${target},${email},${digest(target, email, code, current)},${link ? hash(link) : null},${change ? user.id : null})
  on conflict(target) do update set email=excluded.email,digest=excluded.digest,link=excluded.link,attempts=0,issued=now() where auth.codes.issued<now()-interval '60 seconds' returning target`;
 					if (!sent) throw new Failure("Wait a minute before requesting another code");
-					await mail(email, code, link ?? undefined);
-					if (current) await mail(user.email, current);
-					return null;
+					return async () => {
+						await mail(email, code, link ?? undefined);
+						if (current) await mail(user.email, current);
+					};
 				}
 				if (op === "verify" || op === "confirm") {
 					const [row] =
@@ -146,6 +147,11 @@ export function createHandler(sql: SQL, secret: string, mail: Mail, local = fals
 				return row.value ?? null;
 			});
 			if (result instanceof Failure) throw result;
+			// Deliver only after the code is committed, outside the database transaction.
+			if (typeof result === "function") {
+				await result();
+				return Response.json({ data: null }, { headers });
+			}
 			return Response.json({ data: result }, { headers });
 		} catch (e) {
 			const db = e as { errno?: string; message: string };
@@ -189,9 +195,9 @@ export function verificationMailer(
 			.replaceAll("{{ .Token }}", code)
 			.replaceAll("{{ .TokenHash }}", link ?? "")
 			.replaceAll("{{ .SiteURL }}", base);
-		const response = await post("https://api.resend.com/emails", {
+		const message = {
 			method: "POST",
-			headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
+			headers: { "Idempotency-Key": token(), Authorization: "Bearer " + key, "Content-Type": "application/json" },
 			body: JSON.stringify({
 				from: "Handshake <noreply@handshake-app.ca>",
 				to: [email],
@@ -199,7 +205,15 @@ export function verificationMailer(
 				text,
 				html,
 			}),
-		});
+		};
+		const deliver = () =>
+			post("https://api.resend.com/emails", { ...message, signal: AbortSignal.timeout(5000) }).catch(() => null);
+		let response = await deliver();
+		if (!response || response.status >= 500) {
+			await new Promise((resolve) => setTimeout(resolve, 300));
+			response = await deliver();
+		}
+		if (!response) throw new Failure("Email delivery is uncertain. Wait a minute before requesting new codes.");
 		if (!response.ok) {
 			const detail = (await response.json().catch(() => null)) as { message?: string } | null;
 			if (response.status === 429) throw new Failure("Too many emails requested. Try again in a minute.");

@@ -2,13 +2,17 @@ import assert from "node:assert/strict";
 import { SQL } from "bun";
 import { createHandler } from "../src/server/handshake";
 
+import { verifyBranches } from "./verify-branches";
+
 const url = process.env.HANDSHAKE_APP_DATABASE_URL!;
 if (!url || process.env.HANDSHAKE_TEST_HOST !== new URL(url).hostname)
 	throw Error("Set HANDSHAKE_TEST_HOST to your test database host");
+if (new URL(url).hostname.endsWith(".neon.tech")) await verifyBranches(process.env, "development");
 const sql = new SQL({ url, prepare: false });
 const inbox = new Map<string, { code: string; link?: string }>();
 const handle = createHandler(sql, crypto.randomUUID(), async (email, code, link) => {
 	inbox.set(email, { code, link });
+	if (inbox.has(next) && email !== next) throw Error("Simulated lost acknowledgement");
 });
 let access = "";
 async function call(op: string, args = {}, failure = false) {
@@ -36,7 +40,7 @@ try {
 	assert.equal(member.id, guest.user.id);
 	assert.equal(member.is_anonymous, false);
 	await call("name", { name: "Test" });
-	await call("change", { email: next });
+	await call("change", { email: next }, true);
 	await call("confirm", { email: next, code: inbox.get(next)!.code }, true);
 	await call("confirm", { email: next, code: inbox.get(next)!.code, current: inbox.get(email)!.code });
 	await call("logout");
