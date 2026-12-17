@@ -40,7 +40,7 @@ export function App() {
 				</Routes>
 			) : (
 				<Routes>
-					<Route element={<SignedInLayout user={auth.user} />}>
+					<Route element={<SignedInLayout key={auth.revision} user={auth.user} />}>
 						<Route index element={<GroupsPage />} />
 						<Route path="join/:code" element={<JoinPage signedIn />} />
 						<Route path="settings" element={<SettingsPage />} />

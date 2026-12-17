@@ -18,7 +18,8 @@ export class TransportError extends Error {
 }
 export function session(): Session | null {
 	try {
-		return JSON.parse(localStorage.getItem(key) ?? "null");
+		const value = JSON.parse(localStorage.getItem(key) ?? "null");
+		return typeof value?.user?.id === "string" && typeof value.access === "string" ? value : null;
 	} catch {
 		return null;
 	}
@@ -30,7 +31,7 @@ export function save(value: Session | null) {
 }
 export function observe(callback: () => void) {
 	const storage = (e: StorageEvent) => {
-		if (e.key === key) callback();
+		if (e.key === key || e.key === null) callback();
 	};
 	events.addEventListener("change", callback);
 	window.addEventListener("storage", storage);
@@ -40,23 +41,36 @@ export function observe(callback: () => void) {
 		window.removeEventListener("storage", storage);
 	};
 }
-export async function call<T>(op: string, args?: Record<string, unknown>, access = session()?.access): Promise<T> {
+export async function call<T>(
+	op: string,
+	args?: Record<string, unknown>,
+	access = session()?.access,
+	signal?: AbortSignal
+): Promise<T> {
+	const body = JSON.stringify({ op, args });
+	let response: Response;
 	try {
-		const response = await fetch((import.meta.env.VITE_HANDSHAKE_ORIGIN ?? "") + "/api/handshake", {
+		response = await fetch((import.meta.env.VITE_HANDSHAKE_ORIGIN ?? "") + "/api/handshake", {
 			method: "POST",
+			signal,
 			headers: { "Content-Type": "application/json", ...(access ? { Authorization: "Bearer " + access } : {}) },
-			body: JSON.stringify({ op, args }),
+			body,
 		});
-		const body = await response.json();
-		if (!response.ok) throw new TransportError(body.code, body.message);
-		return body.data;
-	} catch (error) {
-		if (error instanceof TransportError) throw error;
+	} catch {
 		throw new TransportError("network", "Needs a connection");
 	}
+	const result = await response.json().catch(() => null);
+	if (!response.ok && typeof result?.code === "string" && typeof result.message === "string")
+		throw new TransportError(result.code, result.message);
+	if (!response.ok || !result || typeof result !== "object" || !("data" in result))
+		throw new TransportError("server", "Unexpected server response. Try again.");
+	return result.data;
 }
 export async function login(op: string, args?: Record<string, string>) {
-	save(await call<Session>(op, args));
+	const before = session()?.access;
+	const result = await call<Session>(op, args, before);
+	if (session()?.access !== before) throw new TransportError("session_changed", "Account changed. Try again.");
+	save(result);
 }
 export async function update(op: string, args?: Record<string, string>) {
 	const prev = session();

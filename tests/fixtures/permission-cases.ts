@@ -1,6 +1,6 @@
 // Who may do what: spec decision 8's table, transcribed by hand. private.may() and
 // private.allowed_when_completed() (SQL) and may() / allowedWhenCompleted() (src/lib/permissions.ts) must
-// both match it. `bun run gen:permission-cases` renders it into supabase/tests/permission_cases.test.sql,
+// both match it. `bun run gen:permission-cases` renders it into neon/tests/permission_cases.test.sql,
 // and tests/lib/permission-cases-sql.test.ts fails if that file is out of date.
 //
 // Only booleans are pinned; each side words its own refusal reasons. group.recode (2026-11-10) resets the

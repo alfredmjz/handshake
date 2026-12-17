@@ -4,24 +4,29 @@ import { createPostgresApiStore } from "../../src/server/api-v1/postgres-store";
 import { hashToken } from "../../src/server/api-v1/token";
 import { describeApiStore, type ApiSeeder, type ApiWorld } from "./store.contract";
 
-// The store contract suite against the local Supabase, with `bun run test:api-db`. The store connects as
+// The store contract suite against a test Postgres database, with `bun run test:api-db`. The store connects as
 // handshake_api, exactly as the Vercel function does. The scenario is seeded the way the app writes:
 // push_changes, join_group and create_api_token, called as each signed-in user through the admin
-// connection (HANDSHAKE_TEST_ADMIN_DATABASE_URL, local postgres by default). Skipped without
+// connection (HANDSHAKE_TEST_ADMIN_DATABASE_URL). Skipped without both this and
 // HANDSHAKE_API_DATABASE_URL.
 
 const API_URL = process.env.HANDSHAKE_API_DATABASE_URL;
-const ADMIN_URL =
-	process.env.HANDSHAKE_TEST_ADMIN_DATABASE_URL ?? "postgresql://postgres:postgres@127.0.0.1:55322/postgres";
+const ADMIN_URL = process.env.HANDSHAKE_TEST_ADMIN_DATABASE_URL;
+
+if (process.env.npm_lifecycle_event === "test:api-db" && (!API_URL || !ADMIN_URL)) {
+	throw new Error(
+		"Set both HANDSHAKE_API_DATABASE_URL and HANDSHAKE_TEST_ADMIN_DATABASE_URL for the integration suite."
+	);
+}
 
 async function makeWorld(): Promise<ApiWorld> {
 	const api = new SQL({ url: API_URL!, prepare: false, max: 2 });
-	const admin = new SQL({ url: ADMIN_URL, prepare: false, max: 2 });
+	const admin = new SQL({ url: ADMIN_URL!, prepare: false, max: 2 });
 	const users = new Map<string, string>();
 	const groups: string[] = [];
 	const userId = (name: string) => users.get(name)!;
 
-	// Runs `run` as the signed-in user, the way PostgREST would call it.
+	// Runs `run` as the signed-in user, the way the sync handler calls it.
 	async function as<T>(name: string, run: (tx: SQL) => Promise<T>): Promise<T> {
 		const claims = JSON.stringify({ sub: userId(name), role: "authenticated", is_anonymous: false });
 		return admin.begin(async (tx) => {
@@ -161,4 +166,4 @@ async function makeWorld(): Promise<ApiWorld> {
 	};
 }
 
-describeApiStore("Postgres", makeWorld, { skip: !API_URL || !process.env.HANDSHAKE_TEST_ADMIN_DATABASE_URL });
+describeApiStore("Postgres", makeWorld, { skip: !API_URL || !ADMIN_URL });

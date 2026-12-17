@@ -14,7 +14,7 @@ Install Bun 1.4.4 and run `bun install`. Use a dedicated empty Neon database. No
 For schema installation only, set the standard psql connection variables (PGHOST for the direct endpoint,
 PGUSER, PGDATABASE, PGSSLMODE=verify-full, PGSSLROOTCERT and a secure password source).
 Run `bun run db:install` with psql 16+ available. The installer applies neon/auth.sql and records the
-numbered migrations in auth.migrations. The historical SQL and test fixtures stay in supabase/.
+numbered migrations in auth.migrations. The SQL and test fixtures live in neon/.
 New migrations should use CURRENT_USER for ownership and avoid provider-specific objects.
 
 Enable LOGIN and assign distinct random passwords to handshake_app and handshake_api via a secure
@@ -42,7 +42,7 @@ port 55322), set HANDSHAKE_DEV_ACCOUNTS=1 and VITE_DEV_ACCOUNTS=1 to use the acc
 
 Git pushes to non-production branches use Vercel Preview. Keep the two database URLs, HANDSHAKE_CODE_SECRET,
 and RESEND_API_KEY shared across Development and all Preview branches. Preview links use the
-deployment's VERCEL_URL. Keep Vercel system variables enabled. The legacy VITE_SUPABASE variables are unused.
+deployment's VERCEL_URL. Keep Vercel system variables enabled.
 
 Local development, Vercel Development and every Preview share the Neon dev branch. Use dedicated
 handshake_dev_app and handshake_dev_api logins there with membership in handshake_app and handshake_api
@@ -74,7 +74,7 @@ bun run test:db
 
 | Command                                | What it does                                                                |
 | -------------------------------------- | --------------------------------------------------------------------------- |
-| `bun run db:install`                   | Apply pending migrations from `supabase/migrations/`                        |
+| `bun run db:install`                   | Apply pending migrations from `neon/migrations/`                            |
 | `bun run test:api-db`                  | The API's store contract suite against the local Postgres                   |
 | `bun run api:lint`                     | Lint `openapi/api-v1.openapi.yaml`                                          |
 | `bun run gen:*-cases`, `gen:pull-keys` | Regenerate the pgTAP files from the shared case tables in `tests/fixtures/` |
@@ -109,12 +109,6 @@ alongside the restricted API URL. The contract suite creates and cleans up synth
 
 ## Where to read next
 
-| Document                                                   | What it covers                                                      |
-| ---------------------------------------------------------- | ------------------------------------------------------------------- |
-| [`AGENTS.md`](AGENTS.md)                                   | Project rules: offline-first data flow, database rules, conventions |
-| [`docs/architecture.md`](docs/architecture.md)             | System design, ADRs, module map                                     |
-| [`docs/shared-ledger-spec.md`](docs/shared-ledger-spec.md) | What the app does: people, bills, debts, handshakes, guests         |
-| [`docs/design.md`](docs/design.md)                         | UI rules, tokens and components                                     |
-| [`docs/api-v1.md`](docs/api-v1.md)                         | The read-only API for Pholio (with `openapi/api-v1.openapi.yaml`)   |
-| [`docs/chat-spec.md`](docs/chat-spec.md)                   | Group chat, live updates and push (being revisited: issue #8)       |
-| [`docs/PRODUCT.md`](docs/PRODUCT.md)                       | Who it's for, principles and voice                                  |
+- [Project guidelines](AGENTS.md) cover offline changes, sync and permissions.
+- [Read-only interface for Pholio](openapi/api-v1.openapi.yaml) describes the versioned endpoints.
+- [Neon bootstrap](neon/auth.sql) defines the database roles, accounts and sessions.

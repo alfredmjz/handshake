@@ -49,9 +49,13 @@ jobs:
           bun run test:db
           psql -c "ALTER ROLE handshake_app LOGIN PASSWORD 'ci_only'"
           bun scripts/neon-check.ts
+          psql -c "ALTER ROLE handshake_api LOGIN PASSWORD 'ci_only'"
+          bun run test:api-db
         env:
           PGUSER: postgres
           PGHOST: 127.0.0.1
           PGPASSWORD: ci_only
           HANDSHAKE_APP_DATABASE_URL: postgresql://handshake_app:ci_only@127.0.0.1/postgres
+          HANDSHAKE_API_DATABASE_URL: postgresql://handshake_api:ci_only@127.0.0.1/postgres
+          HANDSHAKE_TEST_ADMIN_DATABASE_URL: postgresql://postgres:ci_only@127.0.0.1/postgres
           HANDSHAKE_TEST_HOST: 127.0.0.1

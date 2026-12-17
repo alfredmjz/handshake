@@ -115,16 +115,37 @@ export class LocalDb extends Dexie {
 	}
 }
 
-export const db = new LocalDb("handshake.neon");
-
-export async function clearLocalData() {
-	await db.transaction("rw", db.tables, () => Promise.all(db.tables.map((table) => table.clear())));
+// The original, undivided replica stays in place for its recorded owner.
+export async function accountDatabase(userId: string, namespace = "handshake.neon") {
+	const legacy = new LocalDb(namespace);
+	try {
+		if ((await legacy.meta.get("userId"))?.value === userId) return legacy;
+	} catch (error) {
+		legacy.close();
+		throw error;
+	}
+	legacy.close();
+	const account = new LocalDb(namespace + "." + userId);
+	await account.meta.put({ key: "userId", value: userId });
+	return account;
 }
 
-// Local data belongs to one account; another account signing in on this device starts clean.
-export async function claimLocalData(userId: string) {
-	const owner = await db.meta.get("userId");
-	if (owner?.value === userId) return;
-	await clearLocalData();
-	await db.meta.put({ key: "userId", value: userId });
+// Only signed-in screens read this binding. Writers and sync capture their own handle.
+export let db: LocalDb;
+export async function claimLocalData(userId: string, active: () => boolean) {
+	const next = await accountDatabase(userId);
+	if (!active()) {
+		next.close();
+		return null;
+	}
+	db?.close();
+	db = next;
+	return next;
+}
+
+export async function clearLocalData(account: LocalDb, keepPending = false) {
+	await account.transaction("rw", account.tables, async () => {
+		if (keepPending && (await account.outbox.count())) return;
+		await Promise.all(account.tables.map((table) => table.clear()));
+	});
 }

@@ -49,7 +49,7 @@ function readWholePull(): Record<PullLevel, Set<string>> {
 }
 
 describe("the pull key table", () => {
-	test("supabase/tests/pull_keys.test.sql is current (run `bun run gen:pull-keys`)", () => {
+	test("neon/tests/pull_keys.test.sql is current (run `bun run gen:pull-keys`)", () => {
 		expect(readSqlFile(PULL_KEYS_SQL_PATH)).toBe(renderPullKeysSql(PULL_KEYS, readPullScenario()));
 	});
 

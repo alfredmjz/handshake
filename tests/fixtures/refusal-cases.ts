@@ -1,11 +1,11 @@
 // What a change gets in one group: accepted, or the first refusal's code. planChange (src/lib/changes.ts)
 // and push_changes() (SQL) must both give it. Written by hand from the rules; nothing here is computed by
 // the code under test. tests/lib/refusal-cases.test.ts runs planChange on each case;
-// `bun run gen:refusal-cases` renders the table into supabase/tests/refusal_cases.test.sql, which pushes each
+// `bun run gen:refusal-cases` renders the table into neon/tests/refusal_cases.test.sql, which pushes each
 // mutation (tests/lib/refusal-cases-sql.test.ts fails while that file is stale).
 //
 // - Only codes are pinned; each side words its own reasons (ADR-007).
-// - Every case starts from WORLD (below; its SQL twin is supabase/tests/refusal-world.psql), as `actor`, in an
+// - Every case starts from WORLD (below; its SQL twin is neon/tests/refusal-world.psql), as `actor`, in an
 //   open, completed or deleted group. Each runs on its own: the SQL side raises and catches after each, undoing it.
 // - `intent` is what a screen asks planChange for, `mutation` what a device would push for it (the server
 //   adds nothing; the runner adds the mutation id). `intent: null` marks a change no screen plans (invites are

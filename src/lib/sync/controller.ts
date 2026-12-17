@@ -17,6 +17,7 @@ export type SyncDevice = {
 	onVisibilityChange(listener: () => void): () => void;
 	every(ms: number, tick: () => void): () => void;
 	now(): string;
+	exclusive?(run: () => Promise<void>): Promise<void>;
 };
 
 export const browserDevice: SyncDevice = {
@@ -39,12 +40,19 @@ export const browserDevice: SyncDevice = {
 		return () => window.clearInterval(timer);
 	},
 	now: () => new Date().toISOString(),
+	exclusive: (run) => (navigator.locks ? navigator.locks.request("handshake.sync", run) : run()),
 };
 
 export type SyncControllerDeps = { device: SyncDevice; sync: typeof syncOnce };
 
 type OnRejected = (rejected: RejectedMutation[]) => void;
-type Session = { store: SyncStore; transport: SyncTransport; onRejected: OnRejected };
+type Session = {
+	running: boolean;
+	runAgain: boolean;
+	store: SyncStore;
+	transport: SyncTransport;
+	onRejected: OnRejected;
+};
 
 const BACKGROUND_SYNC_MS = 60_000;
 const INITIAL_STATUS: SyncStatus = { state: "idle", lastSyncedAt: null, error: null };
@@ -53,8 +61,6 @@ export function createSyncController({ device, sync }: SyncControllerDeps = { de
 	let status = INITIAL_STATUS;
 	const listeners = new Set<() => void>();
 	let session: Session | null = null;
-	let running = false;
-	let runAgain = false;
 
 	function setStatus(next: Partial<SyncStatus>) {
 		status = { ...status, ...next };
@@ -64,7 +70,8 @@ export function createSyncController({ device, sync }: SyncControllerDeps = { de
 	// There is no Realtime: sync on start, after each local change, when the device comes back online or
 	// the app is reopened, and once a minute while it is open.
 	function start(store: SyncStore, transport: SyncTransport, onRejected: OnRejected) {
-		session = { store, transport, onRejected };
+		const started: Session = { store, transport, onRejected, running: false, runAgain: false };
+		session = started;
 		const request = () => requestSync();
 		const syncIfVisible = () => {
 			if (device.isVisible()) requestSync();
@@ -77,42 +84,50 @@ export function createSyncController({ device, sync }: SyncControllerDeps = { de
 		requestSync();
 
 		return () => {
-			session = null;
 			stops.forEach((stop) => stop());
+			if (session !== started) return;
+			session = null;
 			setStatus(INITIAL_STATUS);
 		};
 	}
 
 	function requestSync() {
 		if (!session) return;
-		if (running) {
-			runAgain = true;
+		if (session.running) {
+			session.runAgain = true;
 			return;
 		}
 		void run(session);
 	}
 
 	async function run(current: Session) {
-		running = true;
+		current.running = true;
 		try {
 			if (!device.isOnline()) {
 				setStatus({ state: "offline" });
 				return;
 			}
 			setStatus({ state: "syncing", error: null });
-			const outcome = await sync(current.store, current.transport);
-			if (outcome.rejected.length > 0) current.onRejected(outcome.rejected);
-			setStatus({ state: "idle", lastSyncedAt: device.now() });
+			// Tabs share an outbox. Read it only after the preceding tab has applied its acknowledgements.
+			const perform = async () => {
+				if (session !== current) return;
+				const outcome = await sync(current.store, current.transport);
+				if (session !== current) return;
+				if (outcome.rejected.length > 0) current.onRejected(outcome.rejected);
+				setStatus({ state: "idle", lastSyncedAt: device.now() });
+			};
+			await (device.exclusive ? device.exclusive(perform) : perform());
 		} catch (error) {
+			if (session !== current) return;
 			setStatus(
 				device.isOnline()
 					? { state: "error", error: error instanceof Error ? error.message : String(error) }
 					: { state: "offline" }
 			);
 		} finally {
-			running = false;
-			if (runAgain) {
-				runAgain = false;
+			current.running = false;
+			if (session === current && current.runAgain) {
+				current.runAgain = false;
 				requestSync();
 			}
 		}

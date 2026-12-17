@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 
-import { BookCover } from "@/components/book-cover";
-import { ColorBoard } from "@/components/color-board";
+import { CoverEditor } from "@/components/cover-editor";
+
 import { EditorDialog } from "@/components/editor-dialog";
 import type { GroupData } from "@/components/group/group-data";
 import { useRun } from "@/components/group/use-run";
-import { StickerPicker } from "@/components/sticker-picker";
+
 import { coverOf, isCoverKey, type CoverKey } from "@/lib/cover-colors";
 import { isSticker } from "@/lib/cover-stickers";
 
@@ -41,6 +41,7 @@ export function CoverDialog({
 		<EditorDialog
 			open={open}
 			onOpenChange={onOpenChange}
+			wide
 			title="Cover"
 			submitLabel={saving ? "Saving…" : "Save cover"}
 			canSubmit={(color !== storedColor || sticker !== storedSticker) && !saving}
@@ -53,30 +54,16 @@ export function CoverDialog({
 				if (ok) onOpenChange(false);
 			}}
 		>
-			<div className="flex flex-col items-center gap-section sm:flex-row sm:items-start">
-				<BookCover
-					name={group.name}
-					note={group.note}
-					kind={kind}
-					sticker={sticker}
-					cover={color ?? fallback}
-					className="w-36 shrink-0"
-				/>
-				<div className="flex w-full min-w-0 flex-col gap-section">
-					{maySticker && (
-						<fieldset className="flex flex-col gap-control">
-							<legend className="type-label mb-control font-medium">Sticker</legend>
-							<StickerPicker value={sticker} onChange={setSticker} name={group.name} fallback={kind} />
-						</fieldset>
-					)}
-					{mayColor && (
-						<fieldset className="flex flex-col gap-control">
-							<legend className="type-label mb-control font-medium">Colour</legend>
-							<ColorBoard value={color} fallback={fallback} onChange={setColor} />
-						</fieldset>
-					)}
-				</div>
-			</div>
+			<CoverEditor
+				name={group.name}
+				note={group.note}
+				kind={kind}
+				sticker={sticker}
+				color={color}
+				fallback={fallback}
+				onSticker={maySticker ? setSticker : undefined}
+				onColor={mayColor ? setColor : undefined}
+			/>
 		</EditorDialog>
 	);
 }

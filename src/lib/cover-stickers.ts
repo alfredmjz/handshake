@@ -160,3 +160,22 @@ export function suggestStickers(name: string): string[] {
 
 // A few for any group, after the name's own.
 export const COMMON_STICKERS = ["✈️", "🏠", "🍽️", "🍻", "🎉", "🏖️", "🏔️", "🚗", "🛒", "🎂", "⚽", "❤️"];
+
+// The automatic hand occupies the first slot, even on covers previously saved with that same hand.
+export function stickerChoices(name: string, fallback: string, value: string | null, photo: string | null, typed = "") {
+	const suggested = suggestStickers(name);
+	const hands = HANDS.filter((hand) => hand !== fallback).map(handSticker);
+	const choices: (string | null)[] = [
+		null,
+		...suggested.map(emojiSticker),
+		...hands,
+		...COMMON_STICKERS.filter((e) => !suggested.includes(e)).map(emojiSticker),
+	];
+	const selected = value === "hand:" + fallback ? null : value;
+	if (selected && !choices.includes(selected) && selected !== photo) choices.splice(1, 0, selected);
+
+	if (isEmoji(typed) && !choices.includes(emojiSticker(typed))) choices.splice(1, 0, emojiSticker(typed));
+	if (photo) choices.push(photo);
+
+	return { choices, selected };
+}

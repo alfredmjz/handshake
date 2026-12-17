@@ -3,7 +3,7 @@ import "fake-indexeddb/auto";
 import { describe, expect, test } from "bun:test";
 import Dexie from "dexie";
 
-import { LocalDb } from "@/lib/local-db";
+import { accountDatabase, clearLocalData, LocalDb } from "@/lib/local-db";
 import { createDexieSyncStore, dexieTables, readMovedAwayNotices } from "@/lib/sync/dexie-store";
 import type { LocalTables } from "@/lib/sync/local";
 import { createMemoryTables, serverBill, serverGroup, serverMember } from "../../support/memory-tables";
@@ -270,5 +270,49 @@ describe("moved-away notices", () => {
 		await store.applyPull({ groupIds: [], changes: [], movedAway: ["g1"] });
 		await store.applyPull({ groupIds: ["g1"], changes: [], movedAway: [] });
 		expect(await readMovedAwayNotices(db)).toEqual([]);
+	});
+});
+
+describe("account replicas", () => {
+	test("existing edits stay with their account through expiry, switching and guest upgrade", async () => {
+		const namespace = "account-test-" + crypto.randomUUID();
+		const original = new LocalDb(namespace);
+		await original.meta.put({ key: "userId", value: "a" });
+		await original.groups.put(serverGroup({ id: "family" }));
+		await original.outbox.add({
+			id: "unsent",
+			mutation: { type: "group.rename", id: "unsent", at: "2026-12-17T12:00:00Z", groupId: "family", name: "Trip" },
+		});
+		await clearLocalData(original, true);
+		original.close();
+		const b = await accountDatabase("b", namespace);
+		expect(await b.groups.count()).toBe(0);
+		expect(await b.outbox.count()).toBe(0);
+		await b.groups.put(serverGroup({ id: "friends" }));
+		const a = await accountDatabase("a", namespace);
+		expect(await a.groups.toCollection().primaryKeys()).toEqual(["family"]);
+		expect((await a.outbox.toArray()).map((row) => row.id)).toEqual(["unsent"]);
+		await clearLocalData(a);
+		expect(await a.outbox.count()).toBe(0);
+		expect(await a.groups.count()).toBe(0);
+		expect(await b.groups.count()).toBe(1);
+		await a.delete();
+		await b.delete();
+	});
+	test("late acknowledgements and pulls cannot erase pending work after a switch", async () => {
+		const account = new LocalDb("late-test-" + crypto.randomUUID());
+		await account.groups.put(serverGroup({ id: "existing" }));
+		await account.outbox.add({
+			id: "m",
+			mutation: { type: "group.rename", id: "m", at: "2026-12-17T12:00:00Z", groupId: "existing", name: "Trip" },
+		});
+		let current = true;
+		const store = createDexieSyncStore(account, "a", () => current);
+		current = false;
+		await store.removeMutations(["m"]);
+		await store.applyPull({ groupIds: [], changes: [] });
+		expect(await account.groups.count()).toBe(1);
+		expect(await account.outbox.count()).toBe(1);
+		await account.delete();
 	});
 });

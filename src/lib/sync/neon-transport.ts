@@ -1,14 +1,20 @@
 import { call } from "@/lib/backend";
-export { TransportError } from "@/lib/backend";
 import type { SyncTransport } from "@/lib/sync/engine";
 import type { PushResult } from "@/lib/sync/types";
 import { toPullResult, type RawPull } from "@/lib/sync/wire";
 
-export const neonTransport: SyncTransport = {
-	push: (mutations) => call<PushResult>("push_changes", { p_mutations: mutations }),
-	pull: async (cursors) => toPullResult(await call<RawPull>("pull_changes", { p_cursors: cursors })),
-};
-
+export function neonTransport(access: string, signal: AbortSignal, active: () => boolean): SyncTransport {
+	async function request<T>(op: string, args: Record<string, unknown>) {
+		if (signal.aborted || !active()) throw new Error("Sync stopped");
+		const value = await call<T>(op, args, access, signal);
+		if (signal.aborted || !active()) throw new Error("Sync stopped");
+		return value;
+	}
+	return {
+		push: (mutations) => request<PushResult>("push_changes", { p_mutations: mutations }),
+		pull: async (cursors) => toPullResult(await request<RawPull>("pull_changes", { p_cursors: cursors })),
+	};
+}
 export type GroupPreview = {
 	groupId: string;
 	groupName: string;

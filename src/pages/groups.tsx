@@ -4,7 +4,7 @@ import { Link, useNavigate } from "react-router";
 
 import { CheckDoodle } from "@/components/art/doodles";
 import { BookCover, NewBookButton } from "@/components/book-cover";
-import { ColorBoard } from "@/components/color-board";
+import { CoverEditor } from "@/components/cover-editor";
 import { EditorDialog } from "@/components/editor-dialog";
 import { JoinCodeForm } from "@/components/join-code-form";
 import { Amount } from "@/components/money";
@@ -12,7 +12,7 @@ import { useMyBalances, type GroupStanding } from "@/components/my-balances";
 import { EmptyState, Notice } from "@/components/notices";
 import { Screen, ScreenHeader, Section } from "@/components/screen";
 import { showRefusal } from "@/components/signed-in-layout";
-import { StickerPicker } from "@/components/sticker-picker";
+
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -164,55 +164,42 @@ function NewGroupDialog({
 		<EditorDialog
 			open={open}
 			onOpenChange={onOpenChange}
+			wide
 			title="Start a group"
 			submitLabel="Create group"
 			canSubmit={name.trim().length > 0}
 			onSubmit={create}
 		>
-			<Field label="Name" htmlFor="group-name">
-				<Input
-					id="group-name"
-					placeholder="Japan 2027"
-					maxLength={80}
-					autoFocus
-					value={name}
-					onChange={(e) => setName(e.target.value)}
-				/>
-			</Field>
-			<Field label="Note (optional)" htmlFor="group-note">
-				<Input
-					id="group-note"
-					placeholder="Flights, ryokan, ramen"
-					maxLength={120}
-					value={note}
-					onChange={(e) => setNote(e.target.value)}
-				/>
-			</Field>
-			<div className="flex items-start gap-stack">
-				<BookCover
-					name={name.trim() || "New group"}
-					note={note.trim() || null}
-					kind="new"
-					sticker={sticker}
-					cover={chosen}
-					className="hidden w-36 shrink-0 sm:block"
-				/>
-				<div className="flex min-w-0 flex-1 flex-col gap-section">
-					<fieldset className="flex flex-col gap-control">
-						<legend className="type-label mb-control font-medium">Sticker</legend>
-						<StickerPicker value={sticker} onChange={setSticker} name={name} fallback="new" />
-					</fieldset>
-					<fieldset className="flex flex-col gap-control">
-						<legend className="type-label mb-control font-medium">Colour</legend>
-						<ColorBoard
-							allowDefault={false}
-							value={chosen}
-							fallback={suggested}
-							onChange={(key) => setColor(key ?? suggested)}
-						/>
-					</fieldset>
-				</div>
-			</div>
+			<CoverEditor
+				name={name.trim()}
+				note={note.trim()}
+				kind="new"
+				sticker={sticker}
+				color={chosen}
+				fallback={suggested}
+				onSticker={setSticker}
+				onColor={setColor}
+			>
+				<Field label="Name" htmlFor="group-name">
+					<Input
+						id="group-name"
+						placeholder="Japan 2027"
+						maxLength={80}
+						autoFocus={window.matchMedia("(pointer:fine)").matches}
+						value={name}
+						onChange={(e) => setName(e.target.value)}
+					/>
+				</Field>
+				<Field label="Note (optional)" htmlFor="group-note">
+					<Input
+						id="group-note"
+						placeholder="Flights and food"
+						maxLength={120}
+						value={note}
+						onChange={(e) => setNote(e.target.value)}
+					/>
+				</Field>
+			</CoverEditor>
 		</EditorDialog>
 	);
 }

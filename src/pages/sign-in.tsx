@@ -17,8 +17,8 @@ import { CODE_LENGTH } from "@/lib/emailed-code";
 import { emailLinkIn } from "@/lib/email-link";
 import { devLoginAvailable, switchToTestAccount, TEST_ACCOUNTS } from "@/lib/dev-login";
 import { failureNotice, OFFLINE_SIGN_IN } from "@/lib/online-outcome";
-import { formatCountdown, useSecondsUntilResend } from "@/lib/resend-cooldown";
-import { call, login } from "@/lib/backend";
+import { formatCountdown, useVerificationEmail } from "@/lib/resend-cooldown";
+import { login } from "@/lib/backend";
 import { cn } from "@/lib/utils";
 
 const RING: HandKind[] = ["drinks", "food", "travel", "stay", "fun", "groceries"];
@@ -49,37 +49,34 @@ export function EmailSignIn({ onBack }: { onBack?: () => void }) {
 	const [code, setCode] = useState("");
 	const [step, setStep] = useState<"email" | "code">("email");
 	const [busy, setBusy] = useState(false);
-	const [sent, setSent] = useState<{ email: string; at: number } | null>(null);
-	const address = email.trim().toLowerCase();
-	const wait = useSecondsUntilResend(sent?.email === address ? sent.at : null);
+	const { wait, resume, request } = useVerificationEmail("send", email);
 
-	async function send(): Promise<boolean> {
+	async function send() {
 		if (!navigator.onLine) {
 			toast.error(OFFLINE_SIGN_IN.title, { description: OFFLINE_SIGN_IN.description });
 			return false;
 		}
 		setBusy(true);
 		try {
-			await call("send", { email });
+			return await request();
 		} catch (error) {
 			toast.error(...failureNotice(error, "Couldn't send the code"));
 			return false;
 		} finally {
 			setBusy(false);
 		}
-		setSent({ email: address, at: Date.now() });
-		return true;
 	}
 
 	// Back to the same address within the minute: its code is still on the way, so straight to it.
 	async function sendCode(event: FormEvent) {
 		event.preventDefault();
-		if (wait > 0 || (await send())) setStep("code");
+		const result = await send();
+		if (result === "sent" || result === "resume") setStep("code");
 	}
 
 	// A new code replaces the last one, so the box starts empty.
 	async function resend() {
-		if (!(await send())) return;
+		if ((await send()) !== "sent") return;
 		setCode("");
 		toast.success("New code sent", { description: "Use the newest email." });
 	}
@@ -103,6 +100,7 @@ export function EmailSignIn({ onBack }: { onBack?: () => void }) {
 						<Field label="Email" htmlFor="email">
 							<Input
 								id="email"
+								disabled={busy}
 								type="email"
 								autoComplete="email"
 								required
@@ -111,8 +109,19 @@ export function EmailSignIn({ onBack }: { onBack?: () => void }) {
 								onChange={(e) => setEmail(e.target.value)}
 							/>
 						</Field>
-						<Button type="submit" size="lg" className="w-full" disabled={busy || !email.trim()}>
-							{busy ? "Sending…" : wait > 0 ? "Enter the code" : "Send code"}
+						<Button
+							type="submit"
+							size="lg"
+							className="w-full"
+							disabled={busy || !email.trim() || (wait > 0 && !resume)}
+						>
+							{busy
+								? "Sending…"
+								: resume
+									? "Enter the code"
+									: wait > 0
+										? `Send code in ${formatCountdown(wait)}`
+										: "Send code"}
 						</Button>
 						{onBack && (
 							<Button type="button" variant="ghost" className="w-full" onClick={onBack}>

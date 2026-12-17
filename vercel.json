@@ -4,8 +4,8 @@
 	"framework": "vite",
 	"git": { "deploymentEnabled": true },
 	"installCommand": "bun install",
-	"buildCommand": "bun run build",
+	"buildCommand": "bun scripts/verify-branches.ts && bun run build",
 	"outputDirectory": "dist",
-	"functions": { "api/handshake.ts": { "includeFiles": "supabase/templates/*.html" } },
+	"functions": { "api/handshake.ts": { "includeFiles": "src/server/templates/*.html" } },
 	"rewrites": [{ "source": "/((?!api/).*)", "destination": "/index.html" }]
 }

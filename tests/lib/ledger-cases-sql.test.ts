@@ -5,7 +5,7 @@ import { readSqlFile } from "../../scripts/case-sql";
 import { LEDGER_CASES } from "../fixtures/ledger-cases";
 
 describe("the shared ledger case table", () => {
-	test("supabase/tests/ledger_cases.test.sql is current (run `bun run gen:ledger-cases`)", () => {
+	test("neon/tests/ledger_cases.test.sql is current (run `bun run gen:ledger-cases`)", () => {
 		expect(readSqlFile(LEDGER_CASES_SQL_PATH)).toBe(renderLedgerCasesSql(LEDGER_CASES));
 	});
 

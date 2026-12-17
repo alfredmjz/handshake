@@ -57,6 +57,7 @@ function fakeSync() {
 	return {
 		sync,
 		calls: () => waiting.length,
+		first: () => waiting[0],
 		finish: async (outcome?: Partial<SyncOutcome>) => {
 			waiting.at(-1)!.finish(outcome);
 			await settle();
@@ -80,6 +81,23 @@ function setup() {
 }
 
 describe("sync controller", () => {
+	test("a stopped session waiting for another tab never reads the outbox", async () => {
+		const { device, sync, start } = setup();
+		const gate = Promise.withResolvers<void>();
+		device.device.exclusive = async (run) => {
+			await gate.promise;
+			await run();
+		};
+		const stop = start();
+		stop();
+		start();
+		expect(sync.calls()).toBe(0);
+		gate.resolve();
+		await settle();
+		expect(sync.calls()).toBe(1);
+		await sync.finish();
+	});
+
 	test("syncs on start and reports idle with the time once done", async () => {
 		const { sync, controller, start } = setup();
 		start();
@@ -199,6 +217,33 @@ describe("sync controller", () => {
 		controller.requestSync();
 		device.tick(60_000);
 		expect(sync.calls()).toBe(1);
+	});
+
+	test("a new account starts immediately and ignores the stopped account's queued sync and rejections", async () => {
+		const { controller, sync, start, rejected } = setup();
+		const stop = start();
+		controller.requestSync();
+		stop();
+		start();
+		expect(sync.calls()).toBe(2);
+		sync.first().finish({ rejected: [{ id: "stale", reason: "old account" }] });
+		await settle();
+		expect(rejected).toEqual([]);
+		expect(controller.status().state).toBe("syncing");
+		await sync.finish();
+		expect(sync.calls()).toBe(2);
+		expect(controller.status().state).toBe("idle");
+	});
+
+	test("an aborted request cannot overwrite the next account's status", async () => {
+		const { controller, sync, start } = setup();
+		const stop = start();
+		stop();
+		start();
+		sync.first().fail(new Error("late error"));
+		await settle();
+		expect(controller.status().state).toBe("syncing");
+		await sync.finish();
 	});
 
 	test("subscribers hear each status change", async () => {

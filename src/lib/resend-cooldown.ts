@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
+import { call } from "@/lib/backend";
 
-// The auth server sends one sign-in email a minute per address (config.toml max_frequency, and the hosted
-// project's minimum interval between emails).
+// Match the one-minute cooldown in the verification handler.
 export const RESEND_AFTER_MS = 60_000;
 
 // Rounded up, so the last second reads 0:01, not 0:00.
@@ -29,5 +29,24 @@ export function useSecondsUntilResend(sentAt: number | null): number {
 		return () => window.clearInterval(timer);
 	}, [sentAt]);
 
-	return secondsUntilResend(sentAt, now);
+	return secondsUntilResend(sentAt, Math.max(now, Date.now()));
+}
+
+// Sign-in is limited per address. Changing an email is limited per signed-in account.
+export function useVerificationEmail(op: "send" | "change", email: string) {
+	const address = email.trim().toLowerCase();
+	const [pending, setPending] = useState<{ address: string; at: number; resume: boolean } | null>(null);
+	const same = pending?.address === address;
+	const wait = useSecondsUntilResend(pending && (same || op === "change") ? pending.at : null);
+	const resume = wait > 0 && same && pending?.resume === true;
+	async function request(): Promise<"sent" | "resume" | "wait"> {
+		if (wait > 0) return resume ? "resume" : "wait";
+		const existing = await call<{ retryAfter: number; resume: boolean } | null>(op, { email: address });
+		const seconds = existing?.retryAfter ?? 60;
+		setPending({ address, at: Date.now() + seconds * 1000 - RESEND_AFTER_MS, resume: existing?.resume ?? true });
+		if (!existing) return "sent";
+		return existing.resume ? "resume" : "wait";
+	}
+
+	return { wait, resume, request };
 }
