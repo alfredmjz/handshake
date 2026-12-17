@@ -161,4 +161,4 @@ async function makeWorld(): Promise<ApiWorld> {
 	};
 }
 
-describeApiStore("Postgres", makeWorld, { skip: !API_URL });
+describeApiStore("Postgres", makeWorld, { skip: !API_URL || !process.env.HANDSHAKE_TEST_ADMIN_DATABASE_URL });

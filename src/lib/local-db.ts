@@ -115,7 +115,7 @@ export class LocalDb extends Dexie {
 	}
 }
 
-export const db = new LocalDb();
+export const db = new LocalDb("handshake.neon");
 
 export async function clearLocalData() {
 	await db.transaction("rw", db.tables, () => Promise.all(db.tables.map((table) => table.clear())));

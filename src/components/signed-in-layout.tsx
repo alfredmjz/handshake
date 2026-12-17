@@ -33,7 +33,7 @@ import { claimLocalData, db } from "@/lib/local-db";
 import { useMyPicture } from "@/lib/members";
 import { requestSync, startSync } from "@/lib/sync/controller";
 import { createDexieSyncStore, resetCursors } from "@/lib/sync/dexie-store";
-import { supabaseTransport } from "@/lib/sync/supabase-transport";
+import { neonTransport } from "@/lib/sync/neon-transport";
 
 // The spec's rejection toasts, for a refused plan or a mutation push_changes rejected; reason is the detail.
 export function showRefusal(code: string | undefined, reason: string) {
@@ -72,7 +72,7 @@ export function SignedInLayout({ user }: { user: CurrentUser }) {
 
 		void claimLocalData(user.id).then(() => {
 			if (cancelled) return;
-			stop = startSync(createDexieSyncStore(db, user.id), supabaseTransport, (rejected) => {
+			stop = startSync(createDexieSyncStore(db, user.id), neonTransport, (rejected) => {
 				// A refusal can mean the account itself is gone (deleted, or a guest whose group was completed): if so,
 				// sign out here instead of showing the server's error for every change.
 				void endIfAccountGone(user).then((gone) => {

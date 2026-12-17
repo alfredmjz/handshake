@@ -13,7 +13,7 @@ export type OnlineOutcome =
 
 type Coded = Error & { code: string };
 
-// By name, not instanceof: importing the transport pulls in the Supabase client, which needs env keys.
+// By name, not instanceof: importing the transport pulls in the browser client.
 function transportCode(error: unknown): string | null {
 	return error instanceof Error && error.name === "TransportError" ? (error as Coded).code : null;
 }
@@ -22,7 +22,7 @@ export function isServerError(error: unknown): boolean {
 	return transportCode(error) !== null;
 }
 
-// A lost connection: the transport's failed fetch, or Supabase auth's. Auth raises AuthRetryableFetchError with
+// A lost connection: the transport's failed fetch, or the auth client's. Auth raises AuthRetryableFetchError with
 // status 0 only when the fetch itself failed; with a 5xx status it is a server error and keeps its message.
 function lostConnection(error: unknown): boolean {
 	if (transportCode(error) === "network") return true;

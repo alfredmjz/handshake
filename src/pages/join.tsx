@@ -26,7 +26,7 @@ import {
 	returnWithCode,
 	type CodePreview,
 	type GroupPreview,
-} from "@/lib/sync/supabase-transport";
+} from "@/lib/sync/neon-transport";
 import { byText } from "@/lib/utils";
 import { EmailSignIn } from "@/pages/sign-in";
 

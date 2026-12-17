@@ -1,5 +1,5 @@
 # The checks AGENTS.md requires before a change is done: typecheck, unit tests and the production build,
-# plus every migration applied to a fresh local Supabase and the pgTAP tests run against it.
+# plus every migration applied to fresh PostgreSQL and the pgTAP tests run against it.
 name: CI
 
 on:
@@ -33,10 +33,24 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: supabase/setup-cli@v3
+      - uses: oven-sh/setup-bun@v2
         with:
-          version: 3.1.0
-      # Auth stays on: its migrations add auth.users columns the tests use (is_anonymous). Mailpit stays
-      # off: no test sends email, and its port has been seen taken on GitHub's runners.
-      - run: supabase start -x realtime,storage-api,imgproxy,studio,edge-runtime,logflare,vector,postgres-meta,supavisor,mailpit
-      - run: supabase test db
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-16-pgtap
+          sudo systemctl start postgresql
+          sudo -u postgres psql -c "ALTER USER postgres PASSWORD 'ci_only'"
+      - run: |
+          bun run db:install
+          bun run db:install
+          bun run test:db
+          psql -c "ALTER ROLE handshake_app LOGIN PASSWORD 'ci_only'"
+          bun scripts/neon-check.ts
+        env:
+          PGUSER: postgres
+          PGHOST: 127.0.0.1
+          PGPASSWORD: ci_only
+          HANDSHAKE_APP_DATABASE_URL: postgresql://handshake_app:ci_only@127.0.0.1/postgres
+          HANDSHAKE_TEST_HOST: 127.0.0.1

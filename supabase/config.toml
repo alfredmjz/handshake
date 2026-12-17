@@ -245,7 +245,7 @@ host = "smtp.resend.com"
 port = 465
 user = "resend"
 pass = "env(RESEND_API_KEY)"
-admin_email = "onboarding@resend.dev"
+admin_email = "noreply@handshake-app.ca"
 sender_name = "Handshake"
 
 # Sign-in uses an 8-digit code, so it works inside the native app without deep links. The email also has a button

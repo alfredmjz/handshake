@@ -1,36 +1,10 @@
-import type { PostgrestError } from "@supabase/supabase-js";
-
-import { supabase } from "@/lib/supabase";
+import { call } from "@/lib/backend";
+export { TransportError } from "@/lib/backend";
 import type { SyncTransport } from "@/lib/sync/engine";
 import type { PushResult } from "@/lib/sync/types";
 import { toPullResult, type RawPull } from "@/lib/sync/wire";
 
-// code is the SQLSTATE or HS code the database raised ("HS403", "22P02", …), or "network" when the request
-// never got an answer from the database. Every function but previewGroup needs a session: signed out, the
-// call is refused with 42501 (no EXECUTE for anon) before the function's own 28000 check could run.
-export class TransportError extends Error {
-	code: string;
-
-	constructor(code: string, message: string) {
-		super(message);
-		this.name = "TransportError";
-		this.code = code;
-	}
-}
-
-function fail(error: PostgrestError): never {
-	throw new TransportError(error.code || "network", error.message);
-}
-
-async function call<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
-	const { data, error } = await supabase.rpc(fn, args);
-	if (error) fail(error);
-	return data as T;
-}
-
-// The only place the app talks to the server about data. Moving off Supabase means replacing this file
-// and the SQL functions it calls.
-export const supabaseTransport: SyncTransport = {
+export const neonTransport: SyncTransport = {
 	push: (mutations) => call<PushResult>("push_changes", { p_mutations: mutations }),
 	pull: async (cursors) => toPullResult(await call<RawPull>("pull_changes", { p_cursors: cursors })),
 };
@@ -91,11 +65,6 @@ export function joinWithCode(input: {
 		p_display_name: input.displayName ?? null,
 		p_personal_code: input.personalCode ?? null,
 	});
-}
-
-// After a guest's email is confirmed. HS403 while the account is still anonymous. Their personal codes go.
-export async function upgradeGuest(): Promise<void> {
-	await call("upgrade_guest");
 }
 
 // The account's picture (null for the drawn face), on the profile and on every member row it has.

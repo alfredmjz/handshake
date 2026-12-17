@@ -1,11 +1,12 @@
 // The Vercel function for /api/v1/* (Bun runtime): the composition root. No logic lives here.
 import { SQL } from "bun";
 
+import { databaseUrl } from "../../src/server/database-url";
 import { createApiV1 } from "../../src/server/api-v1/index";
 import { createPostgresApiStore } from "../../src/server/api-v1/postgres-store";
 
 const sql = new SQL({
-	url: process.env.HANDSHAKE_API_DATABASE_URL,
+	url: databaseUrl("api", process.env),
 	prepare: false,
 	max: 5,
 	idleTimeout: 20,

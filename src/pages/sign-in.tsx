@@ -18,7 +18,7 @@ import { emailLinkIn } from "@/lib/email-link";
 import { devLoginAvailable, switchToTestAccount, TEST_ACCOUNTS } from "@/lib/dev-login";
 import { failureNotice, OFFLINE_SIGN_IN } from "@/lib/online-outcome";
 import { formatCountdown, useSecondsUntilResend } from "@/lib/resend-cooldown";
-import { supabase } from "@/lib/supabase";
+import { call, login } from "@/lib/backend";
 import { cn } from "@/lib/utils";
 
 const RING: HandKind[] = ["drinks", "food", "travel", "stay", "fun", "groceries"];
@@ -59,11 +59,13 @@ export function EmailSignIn({ onBack }: { onBack?: () => void }) {
 			return false;
 		}
 		setBusy(true);
-		const { error } = await supabase.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true } });
-		setBusy(false);
-		if (error) {
+		try {
+			await call("send", { email });
+		} catch (error) {
 			toast.error(...failureNotice(error, "Couldn't send the code"));
 			return false;
+		} finally {
+			setBusy(false);
 		}
 		setSent({ email: address, at: Date.now() });
 		return true;
@@ -84,9 +86,13 @@ export function EmailSignIn({ onBack }: { onBack?: () => void }) {
 
 	async function verify(token: string) {
 		setBusy(true);
-		const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: token.trim(), type: "email" });
-		setBusy(false);
-		if (error) toast.error(...failureNotice(error, "That code didn't work"));
+		try {
+			await login("verify", { email, code: token.trim() });
+		} catch (error) {
+			toast.error(...failureNotice(error, "That code didn't work"));
+		} finally {
+			setBusy(false);
+		}
 	}
 
 	return (
@@ -185,8 +191,7 @@ export function EmailLinkSignIn() {
 			navigate("/", { replace: true });
 			return;
 		}
-		void supabase.auth.verifyOtp({ token_hash: link.tokenHash, type: link.type }).then(({ error }) => {
-			if (!error) return;
+		void login("verify", { link: link.tokenHash }).catch((error) => {
 			toast.error(...failureNotice(error, "That link didn't work"));
 			navigate("/", { replace: true });
 		});

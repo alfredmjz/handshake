@@ -1,7 +1,7 @@
 import type { signInAsGuest } from "@/lib/auth";
 import { personalCode, type Draft, type ReadyDraft } from "@/lib/join-draft";
 import { joinOutcome, type OnlineOutcome } from "@/lib/online-outcome";
-import type { joinWithCode, returnWithCode } from "@/lib/sync/supabase-transport";
+import type { joinWithCode, returnWithCode } from "@/lib/sync/neon-transport";
 
 export type JoinPorts = {
 	joinWithCode: typeof joinWithCode;
