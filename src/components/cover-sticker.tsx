@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import { StickerHand } from "@/components/art/sticker-hand";
 
 import { Hand, type HandKind } from "@/components/art/hand";
 import { parseSticker } from "@/lib/cover-stickers";
@@ -14,11 +14,10 @@ type CoverStickerProps = {
 	className?: string;
 };
 
-// What sits on a group's cover. A hand is drawn straight onto it; an emoji or a picture is a die-cut sticker,
-// stuck on a little crooked.
+// Presets and custom emoji share the hand style. Uploaded pictures keep their die-cut edge.
 export function CoverSticker({ sticker, fallback, size, className }: CoverStickerProps) {
 	const parsed = parseSticker(sticker);
-	const box = { width: size, height: size, "--sticker-size": size } as CSSProperties;
+	const box = { width: size, height: size };
 
 	if (!parsed || parsed.kind === "hand") {
 		return (
@@ -31,9 +30,9 @@ export function CoverSticker({ sticker, fallback, size, className }: CoverSticke
 	return (
 		<span className={cn("flex shrink-0 items-center justify-center", className)} style={box}>
 			{parsed.kind === "emoji" ? (
-				<span className="sticker sticker-emoji">{parsed.emoji}</span>
+				<StickerHand emoji={parsed.emoji} />
 			) : (
-				<img src={parsed.src} alt="" draggable={false} className="sticker size-[78%] rounded-md object-contain" />
+				<img src={parsed.src} alt="" draggable={false} className="sticker size-[92%] rounded-md object-contain" />
 			)}
 		</span>
 	);

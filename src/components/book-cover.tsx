@@ -2,18 +2,8 @@ import type { CSSProperties } from "react";
 
 import { Hand, type HandKind } from "@/components/art/hand";
 import { CoverSticker } from "@/components/cover-sticker";
-import { coverHsl, coverIsDeep, type CoverKey } from "@/lib/cover-colors";
+import { coverHsl, type CoverKey } from "@/lib/cover-colors";
 import { cn } from "@/lib/utils";
-
-// A group is a notebook. Its cover takes the group's own colour from the colour board, its sticker (or the hand of
-// what the group is mostly for), a spine on the left and pages showing behind.
-function PagesBehind() {
-	return <div aria-hidden className="absolute inset-[4px_-4px_-4px_4px] rounded-book border border-ink/20 bg-paper" />;
-}
-
-function Spine() {
-	return <span aria-hidden className="absolute inset-y-0 left-0 w-3 bg-ink/15" />;
-}
 
 type BookCoverProps = {
 	name: string;
@@ -26,30 +16,26 @@ type BookCoverProps = {
 	className?: string;
 };
 
-// The small cover in the Groups grid. Deep colours take paper-coloured type.
+// Cover details scale with the book in both the editor and the shelf.
 export function BookCover({ name, note, kind, sticker, cover, className }: BookCoverProps) {
 	return (
 		<div className={cn("relative aspect-5/6 w-full", className)}>
-			<PagesBehind />
+			<div aria-hidden className="book-pages absolute inset-x-0 bottom-0 top-1 rounded-book" />
 			<div
-				className="absolute inset-0 overflow-hidden rounded-book bg-[hsl(var(--cover))] transition-colors duration-settle ease-out @container"
+				className="book-face absolute inset-x-0 top-0 bottom-1.5 overflow-hidden rounded-book bg-[hsl(var(--cover))] transition-colors duration-settle ease-out @container"
 				style={{ "--cover": coverHsl(cover) } as CSSProperties}
 			>
-				<Spine />
+				<span aria-hidden className="book-binding absolute inset-y-0 left-0 w-[10%]" />
+
 				<CoverSticker
 					sticker={sticker}
 					fallback={kind}
-					size="54cqi"
-					className="absolute left-1/2 top-[5cqi] -translate-x-1/2"
+					size={note ? "54cqi" : "62cqi"}
+					className="absolute left-[54%] top-[5cqi] -translate-x-1/2"
 				/>
-				<span
-					className={cn(
-						"absolute inset-x-5.5 bottom-3.5 flex flex-col gap-0.5 pr-0.5",
-						coverIsDeep(cover) ? "text-paper" : "text-ink"
-					)}
-				>
+				<span className="book-label absolute left-[16%] right-[8%] bottom-[8%] flex flex-col gap-0.5 rounded-sm bg-paper px-[5%] py-[4%] text-ink">
 					<span className="type-cover line-clamp-2 wrap-break-word">{name}</span>
-					{note && <span className="type-label line-clamp-1 wrap-break-word font-display">{note}</span>}
+					{note && <span className="type-label line-clamp-1 wrap-break-word text-muted-foreground">{note}</span>}
 				</span>
 			</div>
 		</div>

@@ -269,7 +269,7 @@
 @utility type-cover {
 	/* A book's title: its size, or smaller on a narrow cover so one long word still fits (the cover is the container). */
 	font-family: var(--font-display);
-	font-size: min(1.75rem, 13cqi);
+	font-size: min(1.75rem, 11.5cqi);
 	font-weight: 600;
 	line-height: 1.08;
 	letter-spacing: -0.01em;
@@ -427,6 +427,46 @@
 	}
 }
 
+@utility book-pages {
+	background:
+		repeating-linear-gradient(to top, hsl(var(--paper)) 0 1px, hsl(var(--ink) / 0.12) 1px 2px), hsl(var(--paper));
+	box-shadow:
+		inset 0 -2px hsl(var(--ink) / 0.35),
+		0 2px 3px hsl(var(--ink) / 0.1),
+		0 10px 16px -9px hsl(var(--ink) / 0.28);
+}
+@utility book-face {
+	background-image:
+		repeating-linear-gradient(0deg, transparent 0 2px, hsl(var(--ink) / 0.025) 2px 3px),
+		repeating-linear-gradient(90deg, transparent 0 2px, hsl(var(--paper) / 0.07) 2px 3px);
+	box-shadow:
+		inset 0 1px hsl(var(--paper) / 0.35),
+		inset 0 -1px hsl(var(--ink) / 0.14),
+		0 2px 3px hsl(var(--ink) / 0.18);
+}
+@utility book-binding {
+	background: linear-gradient(
+		to right,
+		hsl(var(--ink) / 0.35),
+		hsl(var(--ink) / 0.16) 36%,
+		hsl(var(--ink) / 0.23) 92%,
+		hsl(var(--paper) / 0.35)
+	);
+	&::after {
+		content: "";
+		position: absolute;
+		inset: 4% 25% 4% auto;
+		border-right: 1px dashed hsl(var(--paper) / 0.65);
+	}
+}
+@utility book-label {
+	box-shadow: 0 1px 2px hsl(var(--ink) / 0.16);
+	& .type-label {
+		font-size: min(0.875rem, 8cqi);
+		line-height: 1.18;
+	}
+}
+
 @utility sticker {
 	/* A sticker on a cover: die-cut with a paper edge, a soft shadow under it, stuck on a little crooked. */
 	filter: drop-shadow(1.5px 0 0 hsl(var(--paper))) drop-shadow(-1.5px 0 0 hsl(var(--paper)))
@@ -436,10 +476,10 @@
 }
 
 @utility sticker-emoji {
-	/* An emoji sticker fills most of its box (--sticker-size, set by CoverSticker). */
+	/* Custom emoji sit above the palm in the 80-unit illustration. */
 	/* The flag font is there only where the system has no flags (see main.tsx); it draws nothing else. */
 	font-family: "Twemoji Country Flags", var(--font-sans);
-	font-size: calc(var(--sticker-size) * 0.7);
+	font-size: 40px;
 	line-height: 1;
 }
 
@@ -527,8 +567,8 @@
 		/* Shape */
 		--radius: 1rem;
 		--radius-sheet: 2.25rem;
-		--radius-book-spine: 4px;
-		--radius-book-edge: 1rem;
+		--radius-book-spine: 0.5rem;
+		--radius-book-edge: 0.75rem;
 
 		/* Sizes */
 		--size-tap: 2.75rem;

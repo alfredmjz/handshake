@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 
 import {
 	COMMON_STICKERS,
+	HANDS,
+	stickerChoices,
 	emojiSticker,
 	handSticker,
 	isEmoji,
@@ -76,4 +78,29 @@ describe("suggestStickers", () => {
 		const names = ["Japan", "beach", "ski", "house", "pizza", "wedding", "Christmas", "golf", "dog", "Iceland"];
 		for (const emoji of names.flatMap(suggestStickers)) expect(isEmoji(emoji)).toBe(true);
 	});
+});
+
+test("the default hand appears once and a previously saved matching hand stays selected", () => {
+	for (const hand of HANDS) {
+		const { choices, selected } = stickerChoices("Road trip", hand, handSticker(hand), null);
+		expect(selected).toBeNull();
+		expect(choices[0]).toBeNull();
+		expect(choices).not.toContain(handSticker(hand));
+		expect(new Set(choices).size).toBe(choices.length);
+	}
+});
+test("the uploaded picture keeps its own slot while switching stickers", () => {
+	for (const choice of [PNG, null, handSticker("travel"), emojiSticker("🦊")]) {
+		const { choices, selected } = stickerChoices("", "new", choice, PNG);
+		expect(choices.at(-1)).toBe(PNG);
+		expect(choices.filter((item) => item === PNG)).toHaveLength(1);
+		expect(choices).toContain(selected);
+		expect(selected).toBe(choice);
+	}
+});
+
+test("a custom hand stays selectable alongside a photo", () => {
+	const { choices } = stickerChoices("", "new", PNG, PNG, "🦊");
+	expect(choices[1]).toBe(emojiSticker("🦊"));
+	expect(choices.at(-1)).toBe(PNG);
 });
