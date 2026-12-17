@@ -183,8 +183,8 @@ export function verificationMailer(
 			code +
 			(link ? "\n\nSign in at " + base + "/sign-in/link?type=email&token_hash=" + link : "");
 		const template = link
-			? readFileSync("supabase/templates/sign-in-code.html", "utf8")
-			: readFileSync("supabase/templates/email-change-code.html", "utf8");
+			? readFileSync("src/server/templates/sign-in-code.html", "utf8")
+			: readFileSync("src/server/templates/email-change-code.html", "utf8");
 		const html = template
 			.replaceAll("{{ .Token }}", code)
 			.replaceAll("{{ .TokenHash }}", link ?? "")

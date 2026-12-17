@@ -1,5 +1,5 @@
 // Renders the refusal case table (tests/fixtures/refusal-cases.ts) into a pgTAP file that pushes each case's
-// mutation through push_changes() as its actor, from the world in supabase/tests/refusal-world.psql, and checks
+// mutation through push_changes() as its actor, from the world in neon/tests/refusal-world.psql, and checks
 // the outcome. It only formats: the expected codes are the table's.
 // `bun run gen:refusal-cases` writes the file; tests/lib/refusal-cases-sql.test.ts checks it is current.
 

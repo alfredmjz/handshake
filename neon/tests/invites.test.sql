@@ -202,7 +202,7 @@ SELECT is(pg_temp.join('dddddddd-dddd-dddd-dddd-dddddddddddd', 'invites1test0000
 
 SELECT throws_ok($$ SELECT pg_temp.upgrade('dddddddd-dddd-dddd-dddd-dddddddddddd') $$, 'HS403', NULL, 'a guest without an email can''t upgrade');
 
--- What Supabase Auth does when Kim adds an email and enters the code: same user, no longer anonymous.
+-- What the sign-in handler does when Kim adds an email and enters the code: same user, no longer anonymous.
 UPDATE auth.users SET email = 'kim@invites.test', is_anonymous = FALSE WHERE id = 'dddddddd-dddd-dddd-dddd-dddddddddddd';
 SELECT lives_ok($$ SELECT pg_temp.upgrade('dddddddd-dddd-dddd-dddd-dddddddddddd') $$, 'with an email, Kim upgrades');
 SELECT results_eq(

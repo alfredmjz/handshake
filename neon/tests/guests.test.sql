@@ -1,6 +1,6 @@
 -- ============================================================================
 -- pgTAP tests for guests (migrations 004–009): someone who joined through a link without an account
--- (a Supabase anonymous user, with "is_anonymous": true in the JWT). A guest can add entries, delete the
+-- (an anonymous user, with "is_anonymous": true in the JWT). A guest can add entries, delete the
 -- ones they added, rename themselves and leave; nothing else. Changes go through push_changes() and the
 -- online functions as the guest. Everything is rolled back.
 -- ============================================================================

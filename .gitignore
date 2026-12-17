@@ -9,8 +9,8 @@ coverage/
 .env.*.local
 *.pem
 
-supabase/.branches/
-supabase/.temp/
+supabase/
+.env.keys
 
 .vercel/
 .DS_Store

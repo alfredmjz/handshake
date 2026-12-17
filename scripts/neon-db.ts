@@ -15,12 +15,12 @@ function run(sql: string) {
 	return result.stdout;
 }
 if (process.argv[2] === "install") {
-	const migrations = readdirSync("supabase/migrations")
+	const migrations = readdirSync("neon/migrations")
 		.filter((f) => f.endsWith(".sql"))
 		.sort();
 	const sql = migrations
 		.map((file) => {
-			const source = read("supabase/migrations/" + file);
+			const source = read("neon/migrations/" + file);
 			const body = !["020_baseline.sql", "021_profile_pictures.sql"].includes(file)
 				? source
 				: source
@@ -49,7 +49,7 @@ INSERT INTO auth.migrations VALUES ('${file}');
 	);
 	console.log("Schema installed");
 } else {
-	const dir = "supabase/tests/";
+	const dir = "neon/tests/";
 	const files = readdirSync(dir).filter((f) => f.endsWith(".test.sql"));
 	let failed = false;
 	for (const file of files) {

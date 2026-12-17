@@ -7,7 +7,7 @@ import { MyGuestCodes } from "@/components/guest-code";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { finishKeepMyData, startKeepMyData } from "@/lib/auth";
+import { finishKeepMyData, startEmailChange } from "@/lib/auth";
 import { CODE_LENGTH } from "@/lib/emailed-code";
 import { useOnline } from "@/lib/online";
 import { failureNotice, isServerError, NEEDS_CONNECTION } from "@/lib/online-outcome";
@@ -41,8 +41,8 @@ export function GuestBanner() {
 		setBusy(true);
 		try {
 			if (step === "email") {
-				if ((await startKeepMyData(email)) === "done") kept();
-				else setStep("code");
+				await startEmailChange(email);
+				setStep("code");
 			} else {
 				await finishKeepMyData(email, token);
 				kept();

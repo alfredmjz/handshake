@@ -1,5 +1,5 @@
 // Renders the pull key table (tests/fixtures/pull-keys.ts) into a pgTAP file that builds a group with a row in
-// every synced table (supabase/tests/pull-scenario.psql), pulls it as the owner, and checks the keys at each
+// every synced table (neon/tests/pull-scenario.psql), pulls it as the owner, and checks the keys at each
 // level of the JSON. It only formats.
 // `bun run gen:pull-keys` writes the file; tests/lib/sync/pull-keys.test.ts checks it is current.
 

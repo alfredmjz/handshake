@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { TransportError } from "@/lib/backend";
 
 import type { ReadyDraft } from "@/lib/join-draft";
 import { createJoinFlow } from "@/lib/join-flow";
@@ -9,9 +10,7 @@ import { fakeJoinPorts } from "../support/fake-join-ports";
 const GROUP = "HX7K2P";
 const PERSONAL = "7KQM2DXH";
 
-// Same name and shape as TransportError, which can't be imported here: its module needs the Supabase env keys.
-const te = (code: string, message = `msg ${code}`) =>
-	Object.assign(new Error(message), { name: "TransportError", code });
+const te = (code: string, message = `msg ${code}`) => new TransportError(code, message);
 
 const claim: ReadyDraft = { choice: { kind: "claim", memberId: "m1" }, name: "", personalCode: "" };
 const newcomer: ReadyDraft = { choice: { kind: "new" }, name: "  Ann ", personalCode: "" };

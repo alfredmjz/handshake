@@ -5,7 +5,7 @@ import { readSqlFile } from "../../scripts/case-sql";
 import { PERMISSION_CASES } from "../fixtures/permission-cases";
 
 describe("the shared permission case table", () => {
-	test("supabase/tests/permission_cases.test.sql is current (run `bun run gen:permission-cases`)", () => {
+	test("neon/tests/permission_cases.test.sql is current (run `bun run gen:permission-cases`)", () => {
 		expect(readSqlFile(PERMISSION_CASES_SQL_PATH)).toBe(renderPermissionCasesSql(PERMISSION_CASES));
 	});
 

@@ -2,7 +2,7 @@
 -- pgTAP tests for the sync protocol (migrations 003 and 004): push_changes() applies queued mutations
 -- once, rejects what the caller may not do with an HS code (or the SQLSTATE of what failed), and
 -- pull_changes() returns only changes past each cursor.
--- Run against the local Supabase with `bun run test:db`. Everything is rolled back.
+-- Run against a test Postgres database with `bun run test:db`. Everything is rolled back.
 -- ============================================================================
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;

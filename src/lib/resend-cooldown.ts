@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 
-// The auth server sends one sign-in email a minute per address (config.toml max_frequency, and the hosted
-// project's minimum interval between emails).
+// Match the one-minute cooldown in the verification handler.
 export const RESEND_AFTER_MS = 60_000;
 
 // Rounded up, so the last second reads 0:01, not 0:00.

@@ -13,7 +13,7 @@ export type CaseSqlFile = {
 	// What the file checks, in sentences.
 	about: string;
 	tests: number;
-	// Files in supabase/tests/ pulled in after plan().
+	// Files in neon/tests/ pulled in after plan().
 	includes?: string[];
 	body: string;
 };
@@ -22,7 +22,7 @@ const RULE = "-- ===============================================================
 const WIDTH = 120;
 
 export function sqlTestPath(fileName: string): string {
-	return join(import.meta.dir, "..", "supabase", "tests", fileName);
+	return join(import.meta.dir, "..", "neon", "tests", fileName);
 }
 
 export function sqlString(value: string): string {
@@ -63,7 +63,7 @@ export function renderCaseSqlFile(file: CaseSqlFile): string {
 	].join("\n");
 }
 
-// A file in supabase/tests/ as text, whatever line endings it was checked out with.
+// A file in neon/tests/ as text, whatever line endings it was checked out with.
 export function readSqlFile(path: string): string {
 	return readFileSync(path, "utf8").replaceAll("\r\n", "\n");
 }

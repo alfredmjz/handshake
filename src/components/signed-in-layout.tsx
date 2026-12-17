@@ -29,7 +29,8 @@ import {
 	TEST_ACCOUNTS,
 	type TestAccount,
 } from "@/lib/dev-login";
-import { claimLocalData, db } from "@/lib/local-db";
+import { session } from "@/lib/backend";
+import { db } from "@/lib/local-db";
 import { useMyPicture } from "@/lib/members";
 import { requestSync, startSync } from "@/lib/sync/controller";
 import { createDexieSyncStore, resetCursors } from "@/lib/sync/dexie-store";
@@ -44,12 +45,13 @@ export function showRefusal(code: string | undefined, reason: string) {
 }
 
 export function SignedInLayout({ user }: { user: CurrentUser }) {
-	const [ready, setReady] = useState(false);
+	const [identity] = useState(session);
+	const [account] = useState(() => db);
 
 	// Rebuilt when a guest adds their email (isAnonymous changes) or another account signs in.
 	const commit = useMemo<Commit>(() => {
 		const committer = createCommitter({
-			db,
+			db: account,
 			userId: user.id,
 			isAnonymous: user.isAnonymous,
 			requestSync,
@@ -58,37 +60,37 @@ export function SignedInLayout({ user }: { user: CurrentUser }) {
 		});
 		return async (intent) => {
 			try {
+				if (!identity || session()?.access !== identity.access) throw Error("Account changed");
 				return await committer(intent);
 			} catch (error) {
 				toast.error("Couldn't save on this device");
 				throw error;
 			}
 		};
-	}, [user.id, user.isAnonymous]);
+	}, [account, identity, user.id, user.isAnonymous]);
 
 	useEffect(() => {
-		let stop: (() => void) | undefined;
-		let cancelled = false;
-
-		void claimLocalData(user.id).then(() => {
-			if (cancelled) return;
-			stop = startSync(createDexieSyncStore(db, user.id), neonTransport, (rejected) => {
-				// A refusal can mean the account itself is gone (deleted, or a guest whose group was completed): if so,
-				// sign out here instead of showing the server's error for every change.
+		if (!identity || identity.user.id !== user.id) return;
+		const controller = new AbortController();
+		const active = () => !controller.signal.aborted && session()?.access === identity.access;
+		const stop = startSync(
+			createDexieSyncStore(account, user.id, active),
+			neonTransport(identity.access, controller.signal, active),
+			(rejected) => {
+				if (!active()) return;
 				void endIfAccountGone(user).then((gone) => {
-					if (!gone) for (const { code, reason } of rejected) showRefusal(code, reason);
+					if (!gone && active()) for (const { code, reason } of rejected) showRefusal(code, reason);
 				});
-				// Rejected changes still show on this device; a full pull replaces them with the server's rows.
-				void resetCursors(db).then(requestSync);
-			});
-			setReady(true);
-		});
-
+				void resetCursors(account).then(() => {
+					if (active()) requestSync();
+				});
+			}
+		);
 		return () => {
-			cancelled = true;
-			stop?.();
+			controller.abort();
+			stop();
 		};
-	}, [user.id]);
+	}, [account, identity, user.id]);
 
 	// A guest's login is deleted when their group is completed: notice it on start, reconnect and reopen.
 	useEffect(() => {
@@ -105,7 +107,7 @@ export function SignedInLayout({ user }: { user: CurrentUser }) {
 		};
 	}, [user]);
 
-	if (!ready) return null;
+	if (!identity || identity.user.id !== user.id) return null;
 
 	return <Shell user={user} commit={commit} />;
 }

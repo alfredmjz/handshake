@@ -2,4 +2,5 @@ dist/
 dev-dist/
 bun.lock
 supabase/
+src/server/templates/
 src/vendor/

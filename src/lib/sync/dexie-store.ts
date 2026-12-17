@@ -57,16 +57,20 @@ async function pendingMutations(db: LocalDb): Promise<Mutation[]> {
 	return (await db.outbox.orderBy("seq").toArray()).map((entry) => entry.mutation);
 }
 
-export function createDexieSyncStore(db: LocalDb, userId: string): SyncStore {
+export function createDexieSyncStore(db: LocalDb, userId: string, active = () => true): SyncStore {
 	return {
 		pendingMutations: () => pendingMutations(db),
 		removeMutations: async (ids) => {
-			await db.outbox.where("id").anyOf(ids).delete();
+			await db.transaction("rw", db.outbox, async () => {
+				if (active()) await db.outbox.where("id").anyOf(ids).delete();
+			});
 		},
 		cursors: async () => Object.fromEntries((await db.cursors.toArray()).map((c) => [c.groupId, c.version])),
 		applyPull: (pull) =>
 			db.transaction("rw", [...writeTables(db), db.meta], async () => {
+				if (!active()) return;
 				const notices = await mergePull(dexieTables(db), pull, await pendingMutations(db), userId);
+				if (!active()) throw new Error("Sync stopped");
 				const before = await readMovedAwayNotices(db);
 				// A group this login is back in (its name taken back here) no longer needs its notice.
 				const kept = before.filter(

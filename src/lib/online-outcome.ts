@@ -1,3 +1,5 @@
+import { TransportError } from "@/lib/backend";
+
 export const NEEDS_CONNECTION = "Needs a connection";
 export const DOESNT_WORK = "This code doesn't work";
 export const OFFLINE_SIGN_IN = { title: "You're offline", description: "Signing in needs a connection." };
@@ -11,31 +13,22 @@ export type OnlineOutcome =
 	| { kind: "inline"; message: string }
 	| { kind: "toast"; title: string; description: string | undefined };
 
-type Coded = Error & { code: string };
-
-// By name, not instanceof: importing the transport pulls in the browser client.
 function transportCode(error: unknown): string | null {
-	return error instanceof Error && error.name === "TransportError" ? (error as Coded).code : null;
+	return error instanceof TransportError ? error.code : null;
 }
 
 export function isServerError(error: unknown): boolean {
 	return transportCode(error) !== null;
 }
 
-// A lost connection: the transport's failed fetch, or the auth client's. Auth raises AuthRetryableFetchError with
-// status 0 only when the fetch itself failed; with a 5xx status it is a server error and keeps its message.
-function lostConnection(error: unknown): boolean {
-	if (transportCode(error) === "network") return true;
-	return (
-		error instanceof Error && error.name === "AuthRetryableFetchError" && (error as { status?: number }).status === 0
-	);
-}
-
 // A failure toast's arguments: a lost connection reads "Needs a connection", anything else keeps its message.
 export function failureNotice(error: unknown, title: string): [string, { description: string | undefined }] {
 	return [
 		title,
-		{ description: lostConnection(error) ? NEEDS_CONNECTION : error instanceof Error ? error.message : undefined },
+		{
+			description:
+				transportCode(error) === "network" ? NEEDS_CONNECTION : error instanceof Error ? error.message : undefined,
+		},
 	];
 }
 

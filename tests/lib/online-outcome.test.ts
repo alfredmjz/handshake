@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { TransportError } from "@/lib/backend";
 
 import {
 	DOESNT_WORK,
@@ -9,10 +10,7 @@ import {
 	previewFailure,
 } from "@/lib/online-outcome";
 
-// Same name and shape as TransportError, which can't be imported here: its module needs the Supabase env keys.
-function te(code: string, message = `msg ${code}`) {
-	return Object.assign(new Error(message), { name: "TransportError", code });
-}
+const te = (code: string, message = `msg ${code}`) => new TransportError(code, message);
 
 describe("joinOutcome, joining with a group code", () => {
 	test("HS404 means the code is gone", () => {
@@ -83,7 +81,7 @@ describe("previewFailure", () => {
 });
 
 describe("failureNotice", () => {
-	const authFetchError = Object.assign(new Error("Failed to fetch"), { name: "AuthRetryableFetchError", status: 0 });
+	const authFetchError = te("network");
 	test("a lost connection reads as needing one, from the transport or from auth", () => {
 		expect(failureNotice(te("network", "Failed to fetch"), "Couldn't change your name")).toEqual([
 			"Couldn't change your name",
@@ -96,13 +94,13 @@ describe("failureNotice", () => {
 	});
 	test("other errors keep their message; non-errors have none", () => {
 		expect(failureNotice(te("HS422", "Bad"), "T")).toEqual(["T", { description: "Bad" }]);
-		const authApi = Object.assign(new Error("Token has expired or is invalid"), { name: "AuthApiError" });
+		const authApi = te("invalid", "Token has expired or is invalid");
 		expect(failureNotice(authApi, "That code didn't work")).toEqual([
 			"That code didn't work",
 			{ description: "Token has expired or is invalid" },
 		]);
 		for (const status of [500, 503]) {
-			const serverError = Object.assign(new Error(`HTTP ${status}`), { name: "AuthRetryableFetchError", status });
+			const serverError = te("server", `HTTP ${status}`);
 			expect(failureNotice(serverError, "T")).toEqual(["T", { description: `HTTP ${status}` }]);
 		}
 		expect(failureNotice(new Error("Oops"), "T")).toEqual(["T", { description: "Oops" }]);
@@ -110,7 +108,7 @@ describe("failureNotice", () => {
 	});
 	test("isServerError", () => {
 		expect(isServerError(te("HS404"))).toBe(true);
-		expect(isServerError(authFetchError)).toBe(false);
+		expect(isServerError(authFetchError)).toBe(true);
 		expect(isServerError(new Error("x"))).toBe(false);
 	});
 });

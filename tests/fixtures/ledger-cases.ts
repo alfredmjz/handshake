@@ -1,6 +1,6 @@
 // Pinned bills that computeShares (src/lib/ledger.ts) and private.compute_shares (SQL) must both get
 // right. Every number here is worked out by hand; nothing is computed by the code under test.
-// `bun run gen:ledger-cases` renders this table into supabase/tests/ledger_cases.test.sql, and
+// `bun run gen:ledger-cases` renders this table into neon/tests/ledger_cases.test.sql, and
 // tests/lib/ledger-cases-sql.test.ts fails if that file is out of date. Only ever add cases.
 //
 // - People are named; the SQL side maps the n-th name in `members` to a fixed UUID.

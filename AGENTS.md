@@ -14,7 +14,7 @@ Handshake's database (see `docs/shared-ledger-spec.md`).
 | Node.js  | **26 LTS** on Vercel's build machine only (project setting, no `engines`)        |
 | Client   | **Vite 8 + React 19 + React Router 8**, a static single-page app                 |
 | Offline  | **Dexie** (IndexedDB) on the device, `vite-plugin-pwa` service worker on the web |
-| Server   | **Supabase**: Postgres + RLS, Auth with 8-digit email codes                      |
+| Server   | **Neon** Postgres + RLS, Bun handlers and 8-digit email codes                    |
 | Mobile   | **Capacitor 8**, bundling `dist/` (not loading a hosted URL)                     |
 | UI       | **shadcn/ui** on Tailwind 4 and Radix, sonner, lucide; Funnel Display + Sans     |
 | Language | TypeScript 7, `strict`                                                           |
@@ -22,22 +22,20 @@ Handshake's database (see `docs/shared-ledger-spec.md`).
 
 ## Commands
 
-| Command               | Purpose                                                                                               |
-| --------------------- | ----------------------------------------------------------------------------------------------------- |
-| `bun run db:start`    | Start the local Supabase (Docker); migrations apply on start                                          |
-| `bun run db:reset`    | Rebuild the local database from `supabase/migrations/`                                                |
-| `bun run dev`         | Vite dev server on http://localhost:5173                                                              |
-| `bun run typecheck`   | `tsc --noEmit` — must exit 0                                                                          |
-| `bun test`            | Unit tests in `tests/`                                                                                |
-| `bun run test:db`     | pgTAP tests in `supabase/tests/` against the local Supabase                                           |
-| `bun run test:api-db` | The ApiStore contract suite against the local Supabase (`HANDSHAKE_API_DATABASE_URL` in `.env.local`) |
-| `bun run api:lint`    | Lint `openapi/api-v1.openapi.yaml` with Redocly                                                       |
-| `bun run build`       | Production build into `dist/` — must exit 0                                                           |
-| `bun run format`      | Prettier                                                                                              |
-| `bun run mobile:*`    | Capacitor: `mobile:sync`, `mobile:add:ios`, `mobile:open:android`, …                                  |
+| Command               | Purpose                                                                                                                             |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `bun run db:install`  | Apply pending migrations from `neon/migrations/`                                                                                    |
+| `bun run dev`         | Vite dev server on http://localhost:5173                                                                                            |
+| `bun run typecheck`   | `tsc --noEmit` — must exit 0                                                                                                        |
+| `bun test`            | Unit tests in `tests/`                                                                                                              |
+| `bun run test:db`     | pgTAP tests in `neon/tests/` against a test Postgres database                                                                       |
+| `bun run test:api-db` | The ApiStore contract suite against a test Postgres database (`HANDSHAKE_API_DATABASE_URL` and `HANDSHAKE_TEST_ADMIN_DATABASE_URL`) |
+| `bun run api:lint`    | Lint `openapi/api-v1.openapi.yaml` with Redocly                                                                                     |
+| `bun run build`       | Production build into `dist/` — must exit 0                                                                                         |
+| `bun run format`      | Prettier                                                                                                                            |
+| `bun run mobile:*`    | Capacitor: `mobile:sync`, `mobile:add:ios`, `mobile:open:android`, …                                                                |
 
-Local ports are shifted so this stack runs next to Pholio's: API 55321, DB 55322, Studio 55323,
-Mailpit (sign-in emails) 55324. Do not move them back to 543xx.
+Use port 55322 for local PostgreSQL. Local and Preview use Neon dev. Production uses main.
 
 ## Layout
 
@@ -59,10 +57,11 @@ src/
     payment-rules.ts       one reading of a payment: who answers, who may undo, what counts at once
     join-flow.ts           join or return with a code, as one flow behind ports (stash, go, guest)
     groups.ts              read hooks, with members.ts and entries.ts
-    auth.tsx, money.ts, ids.ts, supabase.ts
+    auth.tsx, money.ts, ids.ts, backend.ts
+  server/handshake.ts      sessions, verification email and sync over /api/handshake
   server/api-v1/           API v1 for Pholio: createApiV1({ store }) and the ApiStore adapters
 api/v1/[...path].ts        the Vercel function (composition root); runtime imports are relative
-supabase/
+neon/
   migrations/              020_baseline.sql (001–020 squashed: the whole schema), then numbered SQL from 021
   tests/                   pgTAP
 tests/                     bun unit tests, mirroring src/ paths; fakes in tests/support/
@@ -70,7 +69,7 @@ tests/                     bun unit tests, mirroring src/ paths; fakes in tests/
 
 ## How data works (offline-first)
 
-1. **Screens read only from Dexie** (`useLiveQuery`). They never query Supabase.
+1. **Screens read only from Dexie** (`useLiveQuery`). They never query Postgres.
 2. **Every change is an intent carried out by mutations** (`src/lib/sync/types.ts`). Screens call
    `commit(intent)` (`useCommit()`, `src/lib/changes.ts`): in one transaction it reads the group,
    `planChange()` turns the intent into mutations (or the refusal the server would give), and each is
@@ -92,7 +91,7 @@ tests/                     bun unit tests, mirroring src/ paths; fakes in tests/
 Adding a new kind of change: add it to the `Mutation` union, plan it from an intent in `planChange()`
 (`src/lib/changes.ts`, with the server's checks in the server's order), handle it in `applyMutation()`
 (`src/lib/sync/local.ts`) and in `private.apply_mutation()` (new migration), then add unit and pgTAP tests.
-`supabase-transport.ts` is the only file that talks to Supabase about data; keep it that way so the
+`neon-transport.ts` is the only file that talks to Postgres about data; keep it that way so the
 backend can change later.
 
 ## Database rules
@@ -141,7 +140,7 @@ After each change, give the owner step-by-step manual checks: one action per ste
 ## Don't
 
 - Don't commit, push or open PRs unless asked.
-- Don't read from Supabase in components or write to Supabase tables directly.
-- Don't enable Supabase Realtime.
+- Don't read from Postgres in components or write to Postgres tables directly.
+- Don't enable Realtime.
 - Don't put Pholio's database keys or URLs in this app.
 - Don't create `ios/` or `android/` by hand; generate them with `bun run mobile:add:*`.

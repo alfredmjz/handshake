@@ -173,13 +173,10 @@ function EmailRow() {
 		setBusy(true);
 		try {
 			if (step === "email") {
-				if ((await startEmailChange(email)) === "code-sent") setStep("codes");
-				else {
-					toast.success("Email changed");
-					reset(false);
-				}
+				await startEmailChange(email);
+				setStep("codes");
 			} else {
-				await finishEmailChange({ currentEmail: user.email, currentCode, newEmail: email, newCode });
+				await finishEmailChange({ currentCode, newEmail: email, newCode });
 				toast.success("Email changed", { description: `Sign in with ${email.trim()} from now on.` });
 				reset(false);
 			}

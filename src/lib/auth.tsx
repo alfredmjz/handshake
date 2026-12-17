@@ -1,43 +1,14 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { call, login, update, session, save, observe, TransportError, type Session } from "@/lib/backend";
-import { clearLocalData, db, MY_PICTURE_KEY } from "@/lib/local-db";
+import { claimLocalData, clearLocalData, db, MY_PICTURE_KEY } from "@/lib/local-db";
 
 import { deleteAccount, setMyPicture } from "@/lib/sync/neon-transport";
 
 // isAnonymous: a guest (anonymous sign-in) who hasn't added an email yet. name: what they go by, set in
 // Settings and kept on the account; until then the start of their email.
 export type CurrentUser = { id: string; email: string; name: string; isAnonymous: boolean };
-export type AuthState = { status: "loading" } | { status: "signed-out" } | { status: "signed-in"; user: CurrentUser };
-
-const KNOWN_USER_KEY = "handshake.neon.user";
-
-function readKnownUser(): CurrentUser | null {
-	try {
-		const raw = localStorage.getItem(KNOWN_USER_KEY);
-		if (!raw) return null;
-		const known = JSON.parse(raw) as Partial<CurrentUser> | null;
-		if (typeof known?.id !== "string") return null;
-		// Stored before guests existed, so without isAnonymous; and before names, so without a name.
-		const email = typeof known.email === "string" ? known.email : "";
-		return {
-			id: known.id,
-			email,
-			name: typeof known.name === "string" && known.name ? known.name : defaultDisplayName(email),
-			isAnonymous: known.isAnonymous === true,
-		};
-	} catch {
-		return null;
-	}
-}
-
-function writeKnownUser(user: CurrentUser | null) {
-	try {
-		if (user) localStorage.setItem(KNOWN_USER_KEY, JSON.stringify(user));
-		else localStorage.removeItem(KNOWN_USER_KEY);
-	} catch {
-		// Storage can be unavailable (private mode); the session itself still works.
-	}
-}
+export type AuthState =
+	{ status: "loading" } | { status: "signed-out" } | { status: "signed-in"; user: CurrentUser; revision: number };
 
 function toUser(session: Session): CurrentUser {
 	const email = session.user.email ?? "";
@@ -50,31 +21,44 @@ function toUser(session: Session): CurrentUser {
 	};
 }
 
-const sameUser = (a: CurrentUser, b: CurrentUser) =>
-	a.id === b.id && a.email === b.email && a.name === b.name && a.isAnonymous === b.isAnonymous;
-
 export function useAuthState(): AuthState {
-	const [state, setState] = useState<AuthState>(() => {
-		const known = readKnownUser();
-		return known ? { status: "signed-in", user: known } : { status: "loading" };
-	});
-
+	const [state, setState] = useState<AuthState>({ status: "loading" });
 	useEffect(() => {
-		return observe(() => {
-			const active = session();
-			if (active) {
-				const user = toUser(active);
-				writeKnownUser(user);
-				setState((prev) =>
-					prev.status === "signed-in" && sameUser(prev.user, user) ? prev : { status: "signed-in", user }
-				);
-			} else {
-				writeKnownUser(null);
-				setState({ status: "signed-out" });
+		try {
+			localStorage.removeItem("handshake.neon.user");
+		} catch {}
+		let generation = 0;
+		let opened: string | undefined;
+		const stop = observe(() => {
+			const current = session();
+			if (current && current.access === opened) {
+				setState({ status: "signed-in", user: toUser(current), revision: generation });
+				return;
 			}
+			const revision = ++generation;
+			opened = undefined;
+			if (!current) {
+				setState({ status: "signed-out" });
+				return;
+			}
+			setState({ status: "loading" });
+			const active = () => generation === revision && session()?.access === current.access;
+			void claimLocalData(current.user.id, active)
+				.then((account) => {
+					if (account && active()) {
+						opened = current.access;
+						setState({ status: "signed-in", user: toUser(current), revision });
+					}
+				})
+				.catch(() => {
+					if (active()) setState({ status: "signed-out" });
+				});
 		});
+		return () => {
+			generation++;
+			stop();
+		};
 	}, []);
-
 	return state;
 }
 
@@ -82,11 +66,9 @@ export function useAuthState(): AuthState {
 export async function signInAsGuest(): Promise<void> {
 	await login("guest");
 }
-export async function startEmailChange(email: string): Promise<"code-sent" | "done"> {
+export async function startEmailChange(email: string): Promise<void> {
 	await call("change", { email });
-	return "code-sent";
 }
-export const startKeepMyData = startEmailChange;
 export async function finishKeepMyData(email: string, code: string) {
 	await update("confirm", { email, code: code.trim() });
 }
@@ -97,30 +79,28 @@ export async function changeName(name: string) {
 // Online only. Puts the picture (null for the drawn face) on the account and in every group it's in; the groups'
 // people get it with their next sync. Kept on this device too, for when the account is in no group yet.
 export async function changePicture(picture: string | null): Promise<void> {
+	const account = db;
+	const before = session()?.access;
 	await setMyPicture(picture);
-	await db.meta.put({ key: MY_PICTURE_KEY, value: picture ?? "" });
+	if (before === session()?.access) await account.meta.put({ key: MY_PICTURE_KEY, value: picture ?? "" });
 }
 
-export async function finishEmailChange(change: {
-	currentEmail: string;
-	currentCode: string;
-	newEmail: string;
-	newCode: string;
-}) {
+export async function finishEmailChange(change: { currentCode: string; newEmail: string; newCode: string }) {
 	await update("confirm", { email: change.newEmail, current: change.currentCode.trim(), code: change.newCode.trim() });
 }
-async function endLocally() {
-	writeKnownUser(null);
-	await clearLocalData();
-	const access = session()?.access;
+async function endLocally(before: Session, keepPending = false) {
+	if (session()?.access !== before.access) return;
+	const account = db;
 	save(null);
-	if (access) await call("logout", {}, access).catch(() => {});
+	await clearLocalData(account, keepPending);
+	if (!keepPending) await call("logout", {}, before.access).catch(() => {});
 }
 
-// Online only. Afterwards nothing of this account is left on the device.
 export async function deleteMyAccount(): Promise<void> {
+	const before = session();
+	if (!before) return;
 	await deleteAccount();
-	await endLocally();
+	await endLocally(before);
 }
 
 const ENDED_KEY = "handshake.ended";
@@ -128,6 +108,7 @@ const ENDED_KEY = "handshake.ended";
 export async function endIfAccountGone(user: CurrentUser): Promise<boolean> {
 	if (!navigator.onLine) return false;
 	const before = session();
+	if (!before || before.user.id !== user.id) return false;
 	try {
 		await update("me");
 		return false;
@@ -144,11 +125,7 @@ export async function endIfAccountGone(user: CurrentUser): Promise<boolean> {
 	} catch {
 		// Without storage the Welcome screen just doesn't explain why.
 	}
-	// Keep pending edits for the same account after reauthentication.
-	if (!user.isAnonymous && (await db.outbox.count()) > 0) {
-		if (session()?.access !== before?.access) return false;
-		save(null);
-	} else await endLocally();
+	await endLocally(before, true);
 	return true;
 }
 
@@ -167,7 +144,10 @@ export function takeEndedNotice(): string | null {
 
 // Returns false when the user keeps their unsynced changes instead.
 export async function signOut(): Promise<boolean> {
+	const before = session();
+	if (!before) return false;
 	const waiting = await db.outbox.count();
+	if (session()?.access !== before.access) return false;
 	if (
 		waiting > 0 &&
 		!window.confirm(
@@ -176,7 +156,7 @@ export async function signOut(): Promise<boolean> {
 	) {
 		return false;
 	}
-	await endLocally();
+	await endLocally(before);
 	return true;
 }
 
