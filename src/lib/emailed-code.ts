@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { Capacitor } from "@capacitor/core";
 import { Clipboard } from "@capacitor/clipboard";
 
-// The length the auth server sends (config.toml otp_length, and the hosted project's Email OTP length).
+// The length the auth server sends.
 export const CODE_LENGTH = 8;
 
 const CODE = /(?<![\d-])(\d{4})[ -]?(\d{4})(?![\d-])/g;

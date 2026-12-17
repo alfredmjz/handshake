@@ -2,8 +2,10 @@
 	"$schema": "https://openapi.vercel.sh/vercel.json",
 	"bunVersion": "1.4.x",
 	"framework": "vite",
+	"git": { "deploymentEnabled": true },
 	"installCommand": "bun install",
 	"buildCommand": "bun run build",
 	"outputDirectory": "dist",
+	"functions": { "api/handshake.ts": { "includeFiles": "supabase/templates/*.html" } },
 	"rewrites": [{ "source": "/((?!api/).*)", "destination": "/index.html" }]
 }
