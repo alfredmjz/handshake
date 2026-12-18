@@ -8,6 +8,10 @@ accounts, revocable sessions and group data. The Bun function at `/api/handshake
 calls the existing sync functions with transaction-local identity and roles. Pholio can read bill shares and payments through
 the separate read-only API at `/api/v1`.
 
+## Automatic spending sync
+
+GET /api/v1/spending returns the token owner's userId and accessible groups with id, name and expenses. Each group is a complete snapshot across dates, including an empty array when all bills are gone. Keep data for groups omitted due to lost access. Show shares in pendingIds as pending until covered. Paid or fully settled shares count as spending. Confirmed payments and reciprocal balances apply to the oldest bills per person first, ordered by bill date then ID. Payments never appear as spending.
+
 ## Importing monthly spending into Pholio
 
 Use the bearer token to list `GET /api/v1/groups`, then request each selected group's month with

@@ -396,14 +396,16 @@ SELECT is(pg_temp.v1_expenses(pg_temp.token_hash('sam'), '10000000-0000-0000-000
 SELECT is(pg_temp.v1_expenses(pg_temp.token_hash('sam'), '10000000-0000-0000-0000-000000000003', '2026-11-01'),
     NULL, 'no access after leaving the group');
 
--- What handshake_api can reach: the five api.v1_* functions, nothing else
+SELECT is(api.v1_confirmed_expenses(pg_temp.token_hash('sam')) #>> '{groups,0,expenses,0,amountCents}',
+ '334', 'paid dinner counts once at the personal share');
+-- What handshake_api can reach: the six api.v1_* functions, nothing else
 -- ---------------------------------------------------------------------------
 SELECT is(
     (SELECT array_agg(n.nspname || '.' || p.proname ORDER BY p.proname) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
      WHERE has_function_privilege('handshake_api', p.oid, 'EXECUTE') AND has_schema_privilege('handshake_api', n.oid, 'USAGE')
          AND n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'pg_temp%'),
-    ARRAY['api.v1_expenses', 'api.v1_group', 'api.v1_groups', 'api.v1_me', 'api.v1_payments'],
-    'outside the system catalogs, handshake_api can execute only the five api.v1_* functions'
+    ARRAY['api.v1_confirmed_expenses', 'api.v1_expenses', 'api.v1_group', 'api.v1_groups', 'api.v1_me', 'api.v1_payments'],
+    'outside the system catalogs, handshake_api can execute only the six api.v1_* functions'
 );
 SELECT is(
     (SELECT count(*)::INT FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace

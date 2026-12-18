@@ -63,7 +63,12 @@ export type PaymentPageRow = {
 	removedGroupIds: string[];
 };
 
+export type ConfirmedSnapshot = {
+	userId: string;
+	groups: { id: string; name: string; pendingIds: string[]; expenses: Expense[] }[];
+};
 export interface ApiStore {
+	confirmed(tokenHash: string): Promise<ConfirmedSnapshot>;
 	expenses(tokenHash: string, groupId: string, month: string): Promise<Expense[]>;
 	me(tokenHash: string): Promise<MeRow>;
 	groups(tokenHash: string): Promise<GroupRowApi[]>;

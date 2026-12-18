@@ -1,6 +1,19 @@
 import { expect, test } from "bun:test";
 import { dinnerWorld, get, IDS, TOKENS } from "./dinner";
 
+test("pending, confirmed, reversed and deleted bills change the confirmed snapshot", async () => {
+	const { handle, fixture } = await dinnerWorld();
+	const read = async () => (await (await handle(get("/api/v1/spending", TOKENS.jo))).json()).groups[0];
+	expect((await read()).pendingIds).toEqual([IDS.dinner]);
+	const payment = fixture.entries.get(IDS.joPending)!;
+	payment.paymentStatus = "confirmed";
+	expect((await read()).pendingIds).toEqual([]);
+	payment.paymentStatus = "undone";
+	expect((await read()).pendingIds).toEqual([IDS.dinner]);
+	payment.paymentStatus = "confirmed";
+	fixture.entries.get(IDS.dinner)!.deletedAt = "2026-11-07";
+	expect((await read()).expenses).toEqual([]);
+});
 const path = `/api/v1/groups/${IDS.banff}/expenses`;
 
 test("bill date and category follow the member's share, independent of payments", async () => {

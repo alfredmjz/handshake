@@ -160,6 +160,48 @@ export function createMemoryApiStore(fixture: MemoryApiFixture): ApiStore {
 			return { ...groupRow(mine.group, mine.member), members };
 		},
 
+		async confirmed(tokenHash) {
+			const userId = authenticate(tokenHash);
+			const groups = visible(userId).map(({ group, member }) => {
+				const me = member.id;
+				const credit = new Map<string, number>();
+				const entries = entriesOf(group.id).filter((e) => !e.deletedAt && countsTowardsDebts(e));
+				for (const e of entries)
+					for (const share of e.shares) {
+						for (const [payer, cents] of Object.entries(share.owedTo)) {
+							if (payer === me) credit.set(share.memberId, (credit.get(share.memberId) ?? 0) + cents);
+							else if (share.memberId === me && e.kind === "payment")
+								credit.set(payer, (credit.get(payer) ?? 0) - cents);
+						}
+					}
+				const pendingIds: string[] = [];
+				const expenses = entries
+					.sort((a, b) => byText(a.entryDate, b.entryDate) || byText(a.id, b.id))
+					.flatMap((e) => {
+						const share = e.shares.find((s) => s.memberId === me);
+						if (e.kind !== "expense" || !share?.owedCents) return [];
+						let settled = true;
+						for (const [payer, cents] of Object.entries(share.owedTo)) {
+							if (payer === me) continue;
+							const left = (credit.get(payer) ?? 0) - cents;
+							credit.set(payer, left);
+							if (left < 0) settled = false;
+						}
+						if (!settled && !share.paidCents) pendingIds.push(e.id);
+						return [
+							{
+								id: e.id,
+								description: "Bill",
+								entryDate: e.entryDate,
+								amountCents: share.owedCents,
+								category: e.category ?? null,
+							},
+						];
+					});
+				return { id: group.id, name: group.name, pendingIds, expenses };
+			});
+			return { userId, groups };
+		},
 		async expenses(tokenHash, groupId, month) {
 			const mine = visible(authenticate(tokenHash)).find(({ group }) => group.id === groupId);
 			if (!mine) throw new ApiStoreError("HS404", "Not found");

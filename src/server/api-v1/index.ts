@@ -15,6 +15,7 @@ const DEFAULT_LIMIT = 100;
 const MAX_LIMIT = 500;
 
 type Route =
+	| { kind: "confirmed" }
 	| { kind: "me" }
 	| { kind: "groups" }
 	| { kind: "expenses"; groupId: string }
@@ -28,6 +29,7 @@ function route(pathname: string): Route | null {
 	const parts = pathname.slice(BASE.length).split("/");
 	if (parts.length > 3 || parts.some((part) => part === "")) return null;
 	const [first, groupId, third] = parts;
+	if (first === "spending" && parts.length === 1) return { kind: "confirmed" };
 	if (first === "me" && parts.length === 1) return { kind: "me" };
 	if (first === "payments" && parts.length === 1) return { kind: "payments", groupId: null };
 	if (first !== "groups") return null;
@@ -120,6 +122,24 @@ async function answer(
 	payments: Payments | null
 ): Promise<Response> {
 	switch (target.kind) {
+		case "confirmed": {
+			const { userId, groups } = await store.confirmed(tokenHash);
+			return json(200, {
+				userId,
+				groups: groups.map(({ id, name, pendingIds, expenses }) => ({
+					pendingIds,
+					id,
+					name,
+					expenses: expenses.map(({ id, description, entryDate, amountCents, category }) => ({
+						id,
+						description,
+						entryDate,
+						amountCents,
+						category,
+					})),
+				})),
+			});
+		}
 		case "me": {
 			const row = await store.me(tokenHash);
 			const body: Me = { userId: row.userId, displayName: row.displayName };
