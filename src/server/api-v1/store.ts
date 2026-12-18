@@ -1,3 +1,5 @@
+import type { Expense } from "./types";
+
 // The ApiStore seam (docs/architecture.md §9.11): one method per api.v1_* SQL function. Adapters:
 // createPostgresApiStore (postgres-store.ts) and createMemoryApiStore (tests/support/memory-api-store.ts),
 // both held to tests/api/store.contract.ts.
@@ -62,6 +64,7 @@ export type PaymentPageRow = {
 };
 
 export interface ApiStore {
+	expenses(tokenHash: string, groupId: string, month: string): Promise<Expense[]>;
 	me(tokenHash: string): Promise<MeRow>;
 	groups(tokenHash: string): Promise<GroupRowApi[]>;
 	group(tokenHash: string, groupId: string): Promise<GroupDetailRow>;

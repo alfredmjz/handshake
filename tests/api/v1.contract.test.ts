@@ -103,6 +103,7 @@ describe("every response matches openapi/api-v1.openapi.yaml", () => {
 			"/api/v1/me",
 			"/api/v1/groups",
 			`/api/v1/groups/${IDS.banff}`,
+			`/api/v1/groups/${IDS.banff}/expenses?month=2026-11`,
 			`/api/v1/groups/${IDS.banff}/payments`,
 			"/api/v1/payments?limit=1",
 		]) {
@@ -136,6 +137,7 @@ describe("every response matches openapi/api-v1.openapi.yaml", () => {
 				me: () => Promise.reject(new ApiStoreError("HS429", "x", 12)),
 				groups: () => Promise.reject(new Error("down")),
 				group: () => Promise.reject(new Error("down")),
+				expenses: () => Promise.reject(new Error("down")),
 				payments: () => Promise.reject(new Error("down")),
 			},
 		});

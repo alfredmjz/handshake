@@ -1,3 +1,13 @@
+import type { Category } from "../../lib/sync/types";
+
+export type Expense = {
+	id: string;
+	description: string;
+	amountCents: number;
+	entryDate: string;
+	category: Category | null;
+};
+
 // Response bodies, written by hand to match openapi/api-v1.openapi.yaml (ADR-002). The contract tests hold
 // them to it.
 

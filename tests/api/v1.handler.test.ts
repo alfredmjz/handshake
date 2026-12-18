@@ -9,6 +9,7 @@ const untouchable: ApiStore = {
 	me: () => Promise.reject(new Error("store touched")),
 	groups: () => Promise.reject(new Error("store touched")),
 	group: () => Promise.reject(new Error("store touched")),
+	expenses: () => Promise.reject(new Error("store touched")),
 	payments: () => Promise.reject(new Error("store touched")),
 };
 const strict = createApiV1({ store: untouchable });

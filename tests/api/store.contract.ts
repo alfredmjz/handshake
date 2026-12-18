@@ -143,6 +143,15 @@ export function describeApiStore(name: string, makeWorld: () => Promise<ApiWorld
 			expect((await storeError(store.groups(token.hash))).code).toBe("HS401");
 		});
 
+		test("monthly expenses include only my share, even after settlement", async () => {
+			const today = new Date().toISOString().slice(0, 10);
+			const month = today.slice(0, 7);
+			expect(await store.expenses(sam, ids.banff, month)).toEqual([
+				{ id: ids.dinner, entryDate: today, description: "Bill", amountCents: 334, category: null },
+			]);
+			expect(await store.expenses(sam, ids.banff, "2000-01")).toEqual([]);
+			expect((await storeError(store.expenses(kim, ids.banff, month))).code).toBe("HS404");
+		});
 		test("me is the token's owner", async () => {
 			expect(await store.me(sam)).toEqual({ userId: ids.sam, displayName: "Sam" });
 		});

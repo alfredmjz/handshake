@@ -1,4 +1,5 @@
 import type { SQL } from "bun";
+import type { Expense } from "./types";
 
 import {
 	ApiStoreError,
@@ -38,6 +39,8 @@ async function one<T>(query: Promise<Row<T>[]>): Promise<T> {
 
 export function createPostgresApiStore(sql: SQL): ApiStore {
 	return {
+		expenses: (tokenHash, groupId, month) =>
+			one<Expense[]>(sql`SELECT api.v1_expenses(${tokenHash}, ${groupId}::uuid, ${month + "-01"}::date) AS result`),
 		me: (tokenHash) => one<MeRow>(sql`SELECT api.v1_me(${tokenHash}) AS result`),
 		groups: (tokenHash) => one<GroupRowApi[]>(sql`SELECT api.v1_groups(${tokenHash}) AS result`),
 		group: (tokenHash, groupId) =>

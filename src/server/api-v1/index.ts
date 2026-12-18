@@ -17,6 +17,7 @@ const MAX_LIMIT = 500;
 type Route =
 	| { kind: "me" }
 	| { kind: "groups" }
+	| { kind: "expenses"; groupId: string }
 	| { kind: "group"; groupId: string }
 	| { kind: "payments"; groupId: string | null };
 
@@ -34,6 +35,7 @@ function route(pathname: string): Route | null {
 	// A group id that isn't a UUID can't name a group.
 	if (!isUuid(groupId)) return null;
 	if (parts.length === 2) return { kind: "group", groupId: groupId.toLowerCase() };
+	if (third === "expenses") return { kind: "expenses", groupId: groupId.toLowerCase() };
 	if (third === "payments") return { kind: "payments", groupId: groupId.toLowerCase() };
 	return null;
 }
@@ -111,7 +113,12 @@ function toGroupDetail(row: GroupDetailRow): GroupDetail {
 	return { ...toGroup(row, balance), debts };
 }
 
-async function answer(store: ApiStore, tokenHash: string, target: Route, payments: Payments | null): Promise<Response> {
+async function answer(
+	store: ApiStore,
+	tokenHash: string,
+	target: Exclude<Route, { kind: "expenses" }>,
+	payments: Payments | null
+): Promise<Response> {
 	switch (target.kind) {
 		case "me": {
 			const row = await store.me(tokenHash);
@@ -161,6 +168,21 @@ export function createApiV1(deps: { store: ApiStore }): (request: Request) => Pr
 			const token = bearerToken(request);
 			if (!token) return error("invalid_token", undefined, { "WWW-Authenticate": "Bearer" });
 			// Bad params are answered before the store is asked, so they never count against the rate limit.
+			if (target.kind === "expenses") {
+				const months = url.searchParams.getAll("month");
+				if (months.length !== 1 || !/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/.test(months[0]))
+					return error("bad_request", "Use one month in YYYY-MM format.");
+				const rows = await deps.store.expenses(await hashToken(token), target.groupId, months[0]);
+				return json(200, {
+					expenses: rows.map(({ id, description, entryDate, amountCents, category }) => ({
+						id,
+						description,
+						entryDate,
+						amountCents,
+						category,
+					})),
+				});
+			}
 			const payments = target.kind === "payments" ? paymentsQuery(url, target.groupId) : null;
 			if (payments instanceof Response) return payments;
 			return await answer(deps.store, await hashToken(token), target, payments);

@@ -1,3 +1,4 @@
+import type { Expense } from "../../src/server/api-v1/types";
 import { computeShares, countsTowardsDebts, type Share } from "../../src/lib/ledger";
 import {
 	ApiStoreError,
@@ -33,6 +34,7 @@ type MemoryMember = {
 	updatedAt: string;
 };
 type MemoryEntry = {
+	category?: Expense["category"];
 	id: string;
 	groupId: string;
 	kind: "expense" | "payment";
@@ -158,6 +160,27 @@ export function createMemoryApiStore(fixture: MemoryApiFixture): ApiStore {
 			return { ...groupRow(mine.group, mine.member), members };
 		},
 
+		async expenses(tokenHash, groupId, month) {
+			const mine = visible(authenticate(tokenHash)).find(({ group }) => group.id === groupId);
+			if (!mine) throw new ApiStoreError("HS404", "Not found");
+			return entriesOf(groupId)
+				.flatMap((entry) => {
+					if (entry.deletedAt || entry.kind !== "expense" || entry.entryDate.slice(0, 7) !== month) return [];
+					const amountCents = entry.shares.find((s) => s.memberId === mine.member.id)?.owedCents;
+					return amountCents
+						? [
+								{
+									id: entry.id,
+									description: "Bill",
+									entryDate: entry.entryDate,
+									category: entry.category ?? null,
+									amountCents,
+								},
+							]
+						: [];
+				})
+				.sort((a, b) => byText(a.entryDate, b.entryDate) || byText(a.id, b.id));
+		},
 		async payments(tokenHash, query): Promise<PaymentPageRow> {
 			const all = visible(authenticate(tokenHash));
 			const scope = all.filter(({ group }) => query.groupId === null || group.id === query.groupId);
