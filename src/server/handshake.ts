@@ -33,6 +33,12 @@ async function rpc(tx: SQL, op: string, a: Input) {
 			return tx`select public.join_with_code(${a.p_code},${a.p_claim_member_id}::uuid,${a.p_display_name},${a.p_personal_code}) as value`;
 		case "set_my_picture":
 			return tx`select public.set_my_picture(${a.p_picture}) as value`;
+		case "connect_pholio":
+			return tx`select public.create_api_token('Pholio') as value`;
+		case "connections":
+			return tx`select public.list_api_tokens() as value`;
+		case "disconnect_pholio":
+			return tx`select public.revoke_api_token(${a.id}::uuid) as value`;
 		case "delete_account":
 			return tx`select public.delete_account() as value`;
 		default:
