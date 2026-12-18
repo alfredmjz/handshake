@@ -5,8 +5,49 @@ offline and syncs when you're back online.
 
 One React build runs as a PWA on the web and inside Capacitor apps for iOS and Android. Neon Postgres stores
 accounts, revocable sessions and group data. The Bun function at `/api/handshake` verifies sessions and
-calls the existing sync functions with transaction-local identity and roles. Pholio reads payments through
+calls the existing sync functions with transaction-local identity and roles. Pholio can read bill shares and payments through
 the separate read-only API at `/api/v1`.
+
+## Connect Pholio
+
+Set VITE_PHOLIO_ORIGIN to the exact trusted Pholio origin, including HTTPS and no trailing slash, before building. Start from Settings → Plugins in Pholio. Sign in to Handshake, approve read access, then enter the six-digit code back in Pholio within ten minutes. The accounts can have different email addresses. Revoke unused authorizations under Handshake Settings → Connected apps, including any left by interrupted verification.
+
+## Automatic spending sync
+
+GET /api/v1/spending returns the token owner's userId and accessible groups with id, name and expenses. Each group is a complete snapshot across dates, including an empty array when all bills are gone. Keep data for groups omitted due to lost access. Show shares in pendingIds as pending until covered. Paid or fully settled shares count as spending. Confirmed payments and reciprocal balances apply to the oldest bills per person first, ordered by bill date then ID. Payments never appear as spending.
+
+## Importing monthly spending into Pholio
+
+Use the bearer token to list `GET /api/v1/groups`, then request each selected group's month with
+`GET /api/v1/groups/{groupId}/expenses?month=2026-11`. Existing read tokens can access this endpoint.
+A response for a $10 dinner split three ways might look like this for the payer.
+
+```json
+{
+	"expenses": [
+		{
+			"id": "30000000-0000-0000-0000-000000000001",
+			"description": "Dinner",
+			"entryDate": "2026-11-02",
+			"amountCents": 334,
+			"category": "food"
+		}
+	]
+}
+```
+
+Each bill contributes the token owner's positive share on the bill date, regardless of who paid.
+Settlements stay in the payments feed and never count as spending. Each successful response covers
+the entire group and month. Pholio should update imports by connected user, group ID and bill ID.
+Reconcile missing bills only within a successfully refreshed month. A bill can move between months,
+be deleted or lose its share. Refresh both affected months after a date change. Never treat a failed
+request as an empty month.
+
+Pholio should resolve the category against the bill month's budget. Keep manual overrides. For new
+imports, leave a null category uncategorized. Otherwise prefer a saved group mapping, then a personal
+mapping, then a unique case-insensitive name match. Resolve the saved name to that month's category
+ID. If a target is missing or ambiguous, keep the bill uncategorized for review. For example, a user
+can map Travel to Transit for Tokyo and Flights elsewhere. Handshake stores no Pholio category IDs.
 
 ## Quick start
 

@@ -112,7 +112,7 @@ SELECT is(pg_temp.try('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '{"type": "group.c
 -- The $10 dinner: Sam paid 1000 split by Alex, Jo and Sam → Alex 333, Jo 333, Sam 334 (Sam covers the cent).
 SELECT is(
     pg_temp.try('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', pg_temp.expense('10000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', 'Dinner', 1000, '20000000-0000-0000-0000-0000000000b1',
-        '{"20000000-0000-0000-0000-0000000000a1": [0, 333], "20000000-0000-0000-0000-0000000000b1": [1000, 334], "20000000-0000-0000-0000-0000000000c1": [0, 333]}')),
+        '{"20000000-0000-0000-0000-0000000000a1": [0, 333], "20000000-0000-0000-0000-0000000000b1": [1000, 334], "20000000-0000-0000-0000-0000000000c1": [0, 333]}') || jsonb_build_object('category', 'food')),
     'applied',
     'Sam adds the $10 dinner to Banff'
 );
@@ -384,14 +384,28 @@ SELECT is(pg_temp.v1_payments(pg_temp.token_hash('sam'), '10000000-0000-0000-000
 
 
 -- ---------------------------------------------------------------------------
--- What handshake_api can reach: the four api.v1_* functions, nothing else
+CREATE FUNCTION pg_temp.v1_expenses(p_hash TEXT, p_group UUID, p_month DATE) RETURNS JSONB LANGUAGE sql SET role = 'handshake_api' AS $$
+    SELECT api.v1_expenses(p_hash, p_group, p_month);
+$$;
+
+SELECT is(pg_temp.v1_expenses(pg_temp.token_hash('sam'), '10000000-0000-0000-0000-000000000001', '2026-11-01'),
+    '[{"id":"30000000-0000-0000-0000-000000000001","description":"Dinner","entryDate":"2026-11-02","amountCents":334,"category":"food"}]'::jsonb,
+    'only the dinner share, excluding settlements and deleted snacks');
+SELECT is(pg_temp.v1_expenses(pg_temp.token_hash('sam'), '10000000-0000-0000-0000-000000000001', '2026-12-01'),
+    '[]'::jsonb, 'no expenses in December');
+SELECT is(pg_temp.v1_expenses(pg_temp.token_hash('sam'), '10000000-0000-0000-0000-000000000003', '2026-11-01'),
+    NULL, 'no access after leaving the group');
+
+SELECT is(api.v1_confirmed_expenses(pg_temp.token_hash('sam')) #>> '{groups,0,expenses,0,amountCents}',
+ '334', 'paid dinner counts once at the personal share');
+-- What handshake_api can reach: the six api.v1_* functions, nothing else
 -- ---------------------------------------------------------------------------
 SELECT is(
     (SELECT array_agg(n.nspname || '.' || p.proname ORDER BY p.proname) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
      WHERE has_function_privilege('handshake_api', p.oid, 'EXECUTE') AND has_schema_privilege('handshake_api', n.oid, 'USAGE')
          AND n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'pg_temp%'),
-    ARRAY['api.v1_group', 'api.v1_groups', 'api.v1_me', 'api.v1_payments'],
-    'outside the system catalogs, handshake_api can execute only the four api.v1_* functions'
+    ARRAY['api.v1_confirmed_expenses', 'api.v1_expenses', 'api.v1_group', 'api.v1_groups', 'api.v1_me', 'api.v1_payments'],
+    'outside the system catalogs, handshake_api can execute only the six api.v1_* functions'
 );
 SELECT is(
     (SELECT count(*)::INT FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace

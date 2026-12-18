@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: Handshake API
-  version: 1.0.0
-  summary: Read-only access to the money one person sent and received in Handshake.
+  version: 1.1.0
+  summary: Read-only access to one person’s bill shares and payments in Handshake.
   description: |
     Every response is about the person who owns the bearer token. The payments feed returns the
     payments that involve them and count (both sides confirmed them, or the other side has no login).
@@ -17,6 +17,43 @@ servers:
 security:
   - bearerToken: []
 paths:
+  /spending:
+    get:
+      operationId: confirmedExpenses
+      summary: All shares across accessible groups with outstanding bill IDs
+      responses:
+        "200":
+          description: Complete snapshot. Confirmed payments and reciprocal credits cover the oldest outstanding shares per counterparty first.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [userId, groups]
+                properties:
+                  userId: {type: string, format: uuid}
+                  groups:
+                    type: array
+                    items:
+                      allOf:
+                        - $ref: "#/components/schemas/ExpenseList"
+                        - type: object
+                          required: [id, name, pendingIds]
+                          properties:
+                            pendingIds:
+                              type: array
+                              description: Unsettled shares to display as pending and exclude from spending.
+                              items: {type: string, format: uuid}
+                            id: {type: string, format: uuid}
+                            name: {type: string}
+        "401":
+          $ref: "#/components/responses/InvalidToken"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/ServerError"
   /me:
     get:
       operationId: getMe
@@ -74,6 +111,39 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/GroupDetail"
+        "401":
+          $ref: "#/components/responses/InvalidToken"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /groups/{groupId}/expenses:
+    get:
+      operationId: listGroupExpenses
+      summary: My positive bill shares for one calendar month, excluding settlements
+      parameters:
+        - $ref: "#/components/parameters/GroupId"
+        - name: month
+          in: query
+          required: true
+          schema:
+            type: string
+            pattern: "^(?!0000)[0-9]{4}-(0[1-9]|1[0-2])$"
+          example: "2026-11"
+      responses:
+        "200":
+          description: Complete snapshot ordered by bill date then ID. Deleted bills are omitted.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExpenseList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/InvalidToken"
         "404":
@@ -315,6 +385,33 @@ components:
               description: The person's own debts in the group, one per other person they aren't square with, sorted by that person's name.
               items:
                 $ref: "#/components/schemas/Debt"
+    ExpenseList:
+      type: object
+      required: [expenses]
+      properties:
+        expenses:
+          type: array
+          items:
+            type: object
+            required: [id, description, entryDate, amountCents, category]
+            properties:
+              id:
+                type: string
+                format: uuid
+                description: Stable Handshake bill ID.
+              description:
+                type: string
+              entryDate:
+                type: string
+                format: date
+              amountCents:
+                type: integer
+                minimum: 1
+                description: The token owner's share in cents, regardless of who paid.
+              category:
+                type: [string, "null"]
+                enum: [food, drinks, stay, travel, groceries, fun, null]
+                description: Handshake category key. Null means uncategorized.
     Payment:
       type: object
       required:

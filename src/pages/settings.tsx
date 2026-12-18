@@ -1,7 +1,9 @@
+import { useLocation } from "react-router";
 import { useState } from "react";
 import { Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
+import { PholioConnection } from "@/components/pholio-connection";
 import { Face } from "@/components/art/face";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EditorDialog } from "@/components/editor-dialog";
@@ -321,7 +323,13 @@ function DeleteAccount() {
 export function SettingsPage() {
 	const user = useCurrentUser();
 	const online = useOnline();
-
+	const { hash } = useLocation();
+	if (hash.startsWith("#pholio=") && !user.isAnonymous)
+		return (
+			<Screen>
+				<PholioConnection />
+			</Screen>
+		);
 	return (
 		<Screen>
 			<ScreenHeader back={{ to: "/", label: "Groups" }} title="Settings" />
@@ -339,6 +347,7 @@ export function SettingsPage() {
 					<p className="type-body-sm text-muted-foreground">Save it to get back in on another device.</p>
 				</Section>
 			)}
+			{!user.isAnonymous && <PholioConnection />}
 			<DeleteAccount />
 		</Screen>
 	);

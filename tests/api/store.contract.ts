@@ -143,6 +143,25 @@ export function describeApiStore(name: string, makeWorld: () => Promise<ApiWorld
 			expect((await storeError(store.groups(token.hash))).code).toBe("HS401");
 		});
 
+		test("spending distinguishes payer, fully settled and partially settled shares", async () => {
+			const payer = await store.confirmed(sam);
+			expect(payer.userId).toBe(ids.sam);
+			expect(payer.groups.find((g) => g.id === ids.banff)?.expenses.map((e) => e.amountCents)).toEqual([334]);
+			const jo = await seed.token("Jo");
+			const cabin = (await store.confirmed(jo.hash)).groups.find((g) => g.id === ids.cabin)!;
+			expect(cabin.pendingIds).toEqual([cabin.expenses[0].id]);
+			expect(payer.groups.find((g) => g.id === ids.flat)?.pendingIds).toEqual([]);
+			expect(payer.groups.find((g) => g.id === ids.banff)?.pendingIds).toEqual([]);
+		});
+		test("monthly expenses include only my share, even after settlement", async () => {
+			const today = new Date().toISOString().slice(0, 10);
+			const month = today.slice(0, 7);
+			expect(await store.expenses(sam, ids.banff, month)).toEqual([
+				{ id: ids.dinner, entryDate: today, description: "Bill", amountCents: 334, category: null },
+			]);
+			expect(await store.expenses(sam, ids.banff, "2000-01")).toEqual([]);
+			expect((await storeError(store.expenses(kim, ids.banff, month))).code).toBe("HS404");
+		});
 		test("me is the token's owner", async () => {
 			expect(await store.me(sam)).toEqual({ userId: ids.sam, displayName: "Sam" });
 		});
