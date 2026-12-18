@@ -28,7 +28,13 @@ export function PholioConnection() {
 	const { hash } = useLocation();
 	const state = new URLSearchParams(hash.slice(1)).get("pholio");
 	const pairing = !!state && /^[a-f0-9-]{36}$/.test(state);
-	const [ready, setReady] = useState(false);
+
+	const [confirmed, setConfirmed] = useState<{ state: string; confirmsInput: boolean } | null>(null);
+	const [inputReady, setInputReady] = useState<string | null>(null);
+	const [waitingExpired, setWaitingExpired] = useState(false);
+	const [timedOut, setTimedOut] = useState(false);
+	const ready = pairing && confirmed?.state === state;
+	const detached = !window.opener || window.opener.closed;
 	const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
 	const [code, setCode] = useState("");
 	const [busy, setBusy] = useState(false);
@@ -36,26 +42,60 @@ export function PholioConnection() {
 	const [items, setItems] = useState<Grant[]>([]);
 	const [remove, setRemove] = useState<Grant>();
 	useEffect(() => {
-		if (!pairing || !window.opener || !destination) return;
+		const opener = window.opener;
+		if (!pairing || !state || !opener || opener.closed || !destination || ready || timedOut) return;
+		// The popup can load before the Settings page starts listening. Retry only the readiness message.
+		let timer: number;
+		let sends = 0;
 		const receive = (e: MessageEvent) => {
-			if (
-				e.origin === destination &&
-				e.source === window.opener &&
-				e.data?.type === "pholio-ready" &&
-				e.data.state === state
-			)
-				setReady(true);
+			if (e.origin !== destination || e.source !== opener || e.data?.type !== "pholio-ready" || e.data.state !== state)
+				return;
+			window.clearTimeout(timer);
+			setConfirmed({ state, confirmsInput: e.data.confirmsInput === true });
+		};
+		const check = () => {
+			if (opener.closed || sends >= 6) {
+				setTimedOut(true);
+				return;
+			}
+			opener.postMessage({ type: "handshake-ready", state }, destination);
+			sends++;
+			timer = window.setTimeout(check, 750);
 		};
 		window.addEventListener("message", receive);
-		window.opener.postMessage({ type: "handshake-ready", state }, destination);
-		return () => window.removeEventListener("message", receive);
-	}, [pairing, state]);
+		check();
+		return () => {
+			window.clearTimeout(timer);
+			window.removeEventListener("message", receive);
+		};
+	}, [pairing, state, ready, timedOut]);
 	useEffect(() => {
 		if (pairing) return;
 		call<Grant[]>("connections")
 			.then((rows) => setItems(rows.filter((row) => row.name === "Pholio")))
 			.catch(() => setError("Could not load connections."));
 	}, [pairing]);
+	// Older Pholio windows do not advertise the acknowledgement.
+	const waiting = !!code && confirmed?.confirmsInput && inputReady !== state;
+	useEffect(() => {
+		if (!ready || !state || !destination) return;
+		const receive = (e: MessageEvent) => {
+			if (
+				e.origin === destination &&
+				e.source === window.opener &&
+				e.data?.type === "pholio-input-ready" &&
+				e.data.state === state
+			)
+				setInputReady(state);
+		};
+		window.addEventListener("message", receive);
+		return () => window.removeEventListener("message", receive);
+	}, [ready, state]);
+	useEffect(() => {
+		if (!waiting) return;
+		const timer = window.setTimeout(() => setWaitingExpired(true), 15000);
+		return () => window.clearTimeout(timer);
+	}, [waiting]);
 	async function allow() {
 		if (!destination || !ready || !window.opener || window.opener.closed || session()?.user.id !== user.id)
 			return setError("Start again in Pholio.");
@@ -63,7 +103,7 @@ export function PholioConnection() {
 		setError("");
 		try {
 			const { token, ...grant } = await call<Grant & { token: string }>("connect_pholio");
-			if (session()?.user.id !== user.id) throw Error();
+			if (session()?.user.id !== user.id || window.opener?.closed) throw Error();
 			const digest = await crypto.subtle.digest(
 				"SHA-256",
 				new TextEncoder().encode("Pholio verification " + state + token)
@@ -106,9 +146,27 @@ export function PholioConnection() {
 					className="flex flex-col gap-stack rounded-2xl border border-border bg-card p-5"
 				>
 					<Link2 aria-hidden />
-					<h2 className="type-h2">{code ? "Verify in Pholio" : "Connect Pholio?"}</h2>
+					<h2 className="type-h2">{code && !waiting ? "Verify in Pholio" : "Connect Pholio?"}</h2>
 					<p className="type-body break-words">{user.email}</p>
-					{code ? (
+					{waiting ? (
+						<>
+							<p role="status" className="type-body-sm">
+								{waitingExpired
+									? "Pholio hasn’t confirmed the code field. Return to Plugins and start again."
+									: "Waiting for the code field in Pholio…"}
+							</p>
+							{waitingExpired && (
+								<Button
+									onClick={() => {
+										window.opener?.postMessage({ type: "handshake-cancel", state }, destination);
+										window.close();
+									}}
+								>
+									Return to Pholio
+								</Button>
+							)}
+						</>
+					) : code ? (
 						<>
 							<p>Enter this code in the Pholio window within 10 minutes. Never share it with anyone.</p>
 							<div className="flex flex-wrap items-center gap-3">
@@ -129,14 +187,34 @@ export function PholioConnection() {
 								Allow Pholio to read your groups, bill shares and payment history. Pholio cannot edit Handshake. Only
 								approve a request you started yourself.
 							</p>
-							{!ready && <p className="type-body-sm">Start from Plugins in Pholio Settings.</p>}
-							<Button disabled={!ready || busy} onClick={allow}>
-								Allow read access
-							</Button>
+							{!destination ? (
+								<p role="status" className="type-body-sm">
+									Refresh this window to load the latest Pholio settings.
+								</p>
+							) : detached ? (
+								<p role="status" className="type-body-sm">
+									Close this window and reopen Handshake from Plugins in Pholio Settings.
+								</p>
+							) : ready ? (
+								<Button disabled={busy} onClick={allow}>
+									Allow read access
+								</Button>
+							) : timedOut ? (
+								<>
+									<p role="status" className="type-body-sm">
+										Pholio didn’t respond. Keep the original Settings tab open. If you refreshed it, start again there.
+									</p>
+									<Button onClick={() => setTimedOut(false)}>Retry connection</Button>
+								</>
+							) : (
+								<p role="status" className="type-body-sm">
+									Waiting for Pholio…
+								</p>
+							)}
 							<Button
 								variant="outline"
 								onClick={() => {
-									if (destination && ready)
+									if (destination && !detached)
 										window.opener?.postMessage({ type: "handshake-cancel", state }, destination);
 									window.close();
 								}}
