@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router";
-import { Link2 } from "lucide-react";
+import { Check, Copy, Link2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { List, ListRow } from "@/components/ui/list";
 import { Section } from "@/components/screen";
@@ -29,6 +29,7 @@ export function PholioConnection() {
 	const state = new URLSearchParams(hash.slice(1)).get("pholio");
 	const pairing = !!state && /^[a-f0-9-]{36}$/.test(state);
 	const [ready, setReady] = useState(false);
+	const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
 	const [code, setCode] = useState("");
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
@@ -76,6 +77,14 @@ export function PholioConnection() {
 			setBusy(false);
 		}
 	}
+	async function copyCode() {
+		try {
+			await navigator.clipboard.writeText(code);
+			setCopyState("copied");
+		} catch {
+			setCopyState("failed");
+		}
+	}
 	async function revoke() {
 		if (!remove) return;
 		try {
@@ -102,9 +111,16 @@ export function PholioConnection() {
 					{code ? (
 						<>
 							<p>Enter this code in the Pholio window within 10 minutes. Never share it with anyone.</p>
-							<output className="type-display tracking-widest" aria-label="Verification code">
-								{code}
-							</output>
+							<div className="flex flex-wrap items-center gap-3">
+								<output className="type-display select-all tracking-widest" aria-label="Verification code">
+									{code}
+								</output>
+								<Button variant="outline" size="sm" onClick={copyCode} onBlur={() => setCopyState("idle")}>
+									{copyState === "copied" ? <Check aria-hidden /> : <Copy aria-hidden />}
+									<span aria-live="polite">{copyState === "copied" ? "Copied" : "Copy code"}</span>
+								</Button>
+							</div>
+							{copyState === "failed" && <p role="alert">Could not copy. Select the code and copy it manually.</p>}
 							<Button onClick={() => window.close()}>Return to Pholio</Button>
 						</>
 					) : (
