@@ -16,34 +16,35 @@ export function emailedCodeIn(text: string): string | null {
 	return codes.size === 1 ? [...codes][0] : null;
 }
 
-// Asked: after a tap on Paste, which Safari and Firefox need (they show their own Paste button, and have no
-// permission to grant). Not asked: on coming back to the app, where only Chromium (a permission, asked once) and
-// the native app (iOS asks each time) can read; elsewhere this gives "" without trying.
+// Browsers without clipboard-read permission can require a second, browser-owned Paste menu.
+export async function clipboardAccess(browser: Navigator = navigator): Promise<PermissionState> {
+	if (typeof browser.clipboard?.readText !== "function") return "denied";
+	try {
+		const permission = await browser.permissions.query({ name: "clipboard-read" as PermissionName });
+		return permission.state;
+	} catch {
+		return "denied";
+	}
+}
+
+export async function canPaste(): Promise<boolean> {
+	return Capacitor.isNativePlatform() || (await clipboardAccess()) !== "denied";
+}
+
 export async function readClipboard(asked: boolean): Promise<string> {
 	if (Capacitor.isNativePlatform()) {
 		const { type, value } = await Clipboard.read();
 		return type.startsWith("text") ? value : "";
 	}
 	if (typeof navigator.clipboard?.readText !== "function") return "";
-	if (!asked) {
-		try {
-			const { state } = await navigator.permissions.query({ name: "clipboard-read" as PermissionName });
-			if (state === "denied") return "";
-		} catch {
-			return "";
-		}
-	}
+	if (!asked && (await clipboardAccess()) !== "granted") return "";
 	return navigator.clipboard.readText();
-}
-
-export function canPaste(): boolean {
-	return Capacitor.isNativePlatform() || typeof navigator.clipboard?.readText === "function";
 }
 
 const tried = new Set<string>();
 
 // While a code screen is open: when people come back to the app (from their email, most likely), takes a code they
-// copied and hands it over once. Where reading is refused or not possible, nothing happens and they tap Paste.
+// copied and hands it over once. Where reading is refused or not possible, they can paste into the field.
 export function useEmailedCodeFromClipboard(active: boolean, onCode: (code: string) => void) {
 	const latest = useRef(onCode);
 	latest.current = onCode;
@@ -52,6 +53,7 @@ export function useEmailedCodeFromClipboard(active: boolean, onCode: (code: stri
 		if (!active) return;
 		let away = document.visibilityState === "hidden" || !document.hasFocus();
 		let reading = false;
+		let cancelled = false;
 
 		async function check() {
 			if (!away || reading || document.visibilityState === "hidden") return;
@@ -59,7 +61,7 @@ export function useEmailedCodeFromClipboard(active: boolean, onCode: (code: stri
 			reading = true;
 			try {
 				const code = emailedCodeIn(await readClipboard(false));
-				if (code && !tried.has(code)) {
+				if (!cancelled && code && !tried.has(code)) {
 					tried.add(code);
 					latest.current(code);
 				}
@@ -83,6 +85,7 @@ export function useEmailedCodeFromClipboard(active: boolean, onCode: (code: stri
 		window.addEventListener("blur", leave);
 		window.addEventListener("focus", check);
 		return () => {
+			cancelled = true;
 			document.removeEventListener("visibilitychange", onVisibility);
 			window.removeEventListener("blur", leave);
 			window.removeEventListener("focus", check);

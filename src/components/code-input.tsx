@@ -1,4 +1,4 @@
-import { useState, type ChangeEvent, type ClipboardEvent } from "react";
+import { useEffect, useState, type ChangeEvent, type ClipboardEvent } from "react";
 import { ClipboardPaste } from "lucide-react";
 import { toast } from "sonner";
 
@@ -20,14 +20,19 @@ type CodeInputProps = {
 
 // The code from an email, with a Paste button for browsers that read the clipboard only after a tap.
 export function CodeInput({ id, value, onChange, onComplete, ready = true, autoFocus }: CodeInputProps) {
-	const [pasteShown] = useState(canPaste);
+	const [pasteShown, setPasteShown] = useState(false);
+	const [pasting, setPasting] = useState(false);
+
+	useEffect(() => {
+		void canPaste().then(setPasteShown);
+	}, []);
 
 	function take(next: string) {
 		onChange(next);
 		if (next.length === CODE_LENGTH && ready) onComplete(next);
 	}
 
-	useEmailedCodeFromClipboard(ready, take);
+	useEmailedCodeFromClipboard(ready && !pasting, take);
 
 	function typed(event: ChangeEvent<HTMLInputElement>) {
 		const raw = event.target.value;
@@ -44,12 +49,15 @@ export function CodeInput({ id, value, onChange, onComplete, ready = true, autoF
 	}
 
 	async function paste() {
+		setPasting(true);
 		let text: string;
 		try {
 			text = await readClipboard(true);
 		} catch {
 			toast.error("Couldn't paste", { description: "Paste it into the box instead." });
 			return;
+		} finally {
+			setPasting(false);
 		}
 		const code = emailedCodeIn(text);
 		if (code) take(code);
@@ -78,8 +86,7 @@ export function CodeInput({ id, value, onChange, onComplete, ready = true, autoF
 					variant="ghost"
 					className="absolute right-2 top-1/2 -translate-y-1/2"
 					aria-label="Paste code"
-					title="Paste code"
-					disabled={!ready}
+					disabled={!ready || pasting}
 					onClick={() => void paste()}
 				>
 					<ClipboardPaste />
