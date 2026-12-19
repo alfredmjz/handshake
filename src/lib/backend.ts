@@ -25,6 +25,9 @@ export function session(): Session | null {
 	}
 }
 export function save(value: Session | null) {
+	if (session()?.access !== value?.access && typeof window !== "undefined" && "caches" in window) {
+		void caches.delete("handshake-push").catch(() => {});
+	}
 	if (value) localStorage.setItem(key, JSON.stringify(value));
 	else localStorage.removeItem(key);
 	events.dispatchEvent(new Event("change"));

@@ -68,6 +68,7 @@ export default defineConfig({
 				icons: [{ src: "favicon.svg", sizes: "any", type: "image/svg+xml", purpose: "any" }],
 			},
 			workbox: {
+				importScripts: ["/nudge-worker.js"],
 				navigateFallback: "/index.html",
 				// The API is served by the Vercel function, never by the app shell. The sign-in email's link
 				// (EMAIL_LINK_PATH) loads the newest app from the network, not a shell cached before a deploy.

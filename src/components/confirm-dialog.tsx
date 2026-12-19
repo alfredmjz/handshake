@@ -18,6 +18,7 @@ type ConfirmDialogProps = {
 	// What will happen and to whom; one or two short lines.
 	description?: ReactNode;
 	confirmLabel: string;
+	confirmDisabled?: boolean;
 	cancelLabel?: string;
 	tone?: "default" | "destructive";
 	onConfirm: () => void | Promise<void>;
@@ -31,6 +32,7 @@ export function ConfirmDialog({
 	title,
 	description,
 	confirmLabel,
+	confirmDisabled = false,
 	cancelLabel = "Cancel",
 	tone = "default",
 	onConfirm,
@@ -50,7 +52,7 @@ export function ConfirmDialog({
 				{children}
 				<AlertDialogFooter>
 					<AlertDialogCancel>{cancelLabel}</AlertDialogCancel>
-					<AlertDialogAction tone={tone} onClick={() => void onConfirm()}>
+					<AlertDialogAction tone={tone} disabled={confirmDisabled} onClick={() => void onConfirm()}>
 						{confirmLabel}
 					</AlertDialogAction>
 				</AlertDialogFooter>

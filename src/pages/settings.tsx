@@ -1,17 +1,19 @@
 import { useLocation } from "react-router";
 import { useState } from "react";
-import { Trash2 } from "lucide-react";
+import { Copy, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { PholioConnection } from "@/components/pholio-connection";
 import { Face } from "@/components/art/face";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { copyText } from "@/components/copy-button";
 import { EditorDialog } from "@/components/editor-dialog";
 import { FacePicker } from "@/components/face-picker";
 import { NameDialog } from "@/components/group/name-dialog";
 import { MyGuestCodes } from "@/components/guest-code";
 import { useOpenDebts } from "@/components/my-balances";
 import { Notice } from "@/components/notices";
+import { NotificationSettings } from "@/components/notification-settings";
 import { Screen, ScreenHeader, Section } from "@/components/screen";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -274,13 +276,20 @@ function DeleteAccount() {
 	const online = useOnline();
 	const debts = useOpenDebts();
 	const [open, setOpen] = useState(false);
+	const [confirmation, setConfirmation] = useState("");
+	const [busy, setBusy] = useState(false);
+	const canDelete = online && !busy && confirmation === "Delete";
 
 	async function remove() {
+		if (!canDelete) return;
+		setBusy(true);
 		try {
-			await deleteMyAccount();
+			await deleteMyAccount(confirmation);
 		} catch (error) {
 			setOpen(false);
 			toast.error(...failureNotice(error, "Couldn't delete your account"));
+		} finally {
+			setBusy(false);
 		}
 	}
 
@@ -290,7 +299,15 @@ function DeleteAccount() {
 				Your groups keep your name on everything you added, so the numbers still add up.
 			</p>
 			{!online && <Notice tone="waiting">{NEEDS_CONNECTION}</Notice>}
-			<Button variant="outline" className="self-start" disabled={!online} onClick={() => setOpen(true)}>
+			<Button
+				variant="destructive"
+				className="self-start"
+				disabled={!online || busy}
+				onClick={() => {
+					setConfirmation("");
+					setOpen(true);
+				}}
+			>
 				<Trash2 aria-hidden /> Delete account
 			</Button>
 			<ConfirmDialog
@@ -312,9 +329,37 @@ function DeleteAccount() {
 					</>
 				}
 				confirmLabel="Delete account"
+				confirmDisabled={!canDelete}
 				tone="destructive"
 				onConfirm={remove}
-			/>
+			>
+				<div className="flex flex-col gap-control">
+					<p id="delete-instructions" className="type-body">
+						Type{" "}
+						<Button
+							variant="outline"
+							size="sm"
+							aria-label="Copy Delete"
+							title="Copy Delete"
+							className="mx-1 gap-1 rounded-lg border-border px-2 align-middle"
+							onClick={() => void copyText("Delete", "Copied Delete")}
+						>
+							Delete <Copy aria-hidden className="size-4!" />
+						</Button>{" "}
+						to confirm.
+					</p>
+					<Input
+						aria-label="Deletion confirmation"
+						aria-describedby="delete-instructions"
+						autoComplete="off"
+						autoCorrect="off"
+						spellCheck={false}
+						value={confirmation}
+						onChange={(event) => setConfirmation(event.target.value)}
+					/>
+					{!online && <Notice tone="waiting">{NEEDS_CONNECTION}</Notice>}
+				</div>
+			</ConfirmDialog>
 		</Section>
 	);
 }
@@ -347,6 +392,7 @@ export function SettingsPage() {
 					<p className="type-body-sm text-muted-foreground">Save it to get back in on another device.</p>
 				</Section>
 			)}
+			<NotificationSettings key={user.id} />
 			{!user.isAnonymous && <PholioConnection />}
 			<DeleteAccount />
 		</Screen>

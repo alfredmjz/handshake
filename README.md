@@ -91,6 +91,50 @@ respectively. A fresh Neon branch inherits its parent's passwords, so create the
 passwords before connecting. Reserve the main Neon branch and handshake_app and handshake_api credentials
 for Production. Production cutover requires separate Production settings and the public HANDSHAKE_ORIGIN.
 
+## Web nudge notifications
+
+Nudges still work in the app without provider settings. External delivery runs only in Vercel Production.
+Keep Vercel system variables enabled. All credentials below belong in server environment variables.
+Never use a `VITE_` prefix for these values.
+
+1. Apply migration `024_nudge_notifications.sql` with `bun run db:install` using the direct admin
+   connection described above. Apply it separately on dev and main before rolling out the new server.
+2. In the [QStash console](https://console.upstash.com/qstash), copy `QSTASH_TOKEN`,
+   `QSTASH_CURRENT_SIGNING_KEY` and `QSTASH_NEXT_SIGNING_KEY` to the Production environment.
+   Set `QSTASH_URL` to the console's base URL if it differs from `https://qstash.upstash.io`.
+3. Generate a single VAPID key pair in a private terminal with
+   `bun node_modules/web-push/src/cli.js generate-vapid-keys --json`. Save the two values as
+   `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`. Set `VAPID_SUBJECT` to a monitored contact such as
+   `mailto:ops@example.com`. Keep the key pair stable across deployments. Rotation requires
+   browsers to unsubscribe and subscribe again.
+4. Confirm `HANDSHAKE_ORIGIN` is the canonical public HTTPS origin with no trailing slash.
+   Verify that `RESEND_API_KEY` can send from `noreply@handshake-app.ca`. Deploy the server and PWA together.
+5. Create one recurring [QStash schedule](https://upstash.com/docs/qstash/features/schedules) with
+   method `POST`, destination `<HANDSHAKE_ORIGIN>/api/notifications` (substitute the actual origin),
+   JSON body `{}` and cron `*/15 * * * *`. Use the same QStash account as the signing keys.
+   The URL must accept signed requests without a redirect or deployment login. A signed request
+   returns 204. An unsigned request returns 401. The schedule costs 96 scheduled messages per day
+   before retries and wakes the database. Adjust the interval to trade recovery time against usage.
+
+The database creates one pending job per subscribed browser and opted-in email when a new nudge
+is inserted. After sync commits, the server sends an empty QStash message for prompt delivery.
+The schedule recovers missed messages and runs due retries. Each callback leases up to ten jobs,
+checks membership, debt, group and session state, then delivers independently. Expired endpoints
+are removed. Retries stop after eight attempts or 24 hours. Check function logs for deferred or
+exhausted deliveries. Completed jobs are removed. Resend uses a stable idempotency key and Web Push
+uses a topic and notification tag to collapse retries. A push may be repeated after a provider timeout.
+
+### Live smoke test
+
+1. Open Settings as a member who owes someone money. Both nudge controls start unchecked on a new account.
+2. Enable push on that device. The browser asks for permission. On iPhone or iPad, open the installed Home Screen app.
+3. Allow notifications. Push becomes checked and email stays unchecked.
+4. Close Handshake. The device remains subscribed.
+5. Send a nudge from the creditor's account. The device should show a generic reminder without an amount or email.
+6. Tap the reminder. The correct group's Balances tab opens.
+7. Enable email in Settings. Email becomes checked independently of push.
+8. Send another eligible nudge from a different creditor or after 24 hours. Expect an email linking to Balances.
+
 ## Checks
 
 A change is done when these exit 0 (CI runs the same on every pull request):

@@ -93,10 +93,10 @@ async function endLocally(before: Session, keepPending = false) {
 	if (!keepPending) await call("logout", {}, before.access).catch(() => {});
 }
 
-export async function deleteMyAccount(): Promise<void> {
+export async function deleteMyAccount(confirmation: string): Promise<void> {
 	const before = session();
 	if (!before) return;
-	await deleteAccount();
+	await deleteAccount(confirmation);
 	await endLocally(before);
 }
 

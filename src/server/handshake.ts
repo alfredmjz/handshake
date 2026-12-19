@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { createHash, createHmac, randomBytes, randomInt } from "node:crypto";
 import { SQL } from "bun";
 import { databaseUrl } from "./database-url";
+import { acceptedNudge, notificationConfig, preferences, wake } from "./notifications";
 
 const hash = (s: string) => createHash("sha256").update(s).digest("hex");
 const token = () => randomBytes(32).toString("hex");
@@ -40,13 +41,20 @@ async function rpc(tx: SQL, op: string, a: Input) {
 		case "disconnect_pholio":
 			return tx`select public.revoke_api_token(${a.id}::uuid) as value`;
 		case "delete_account":
+			if (a.confirmation !== "Delete") throw new Failure("Type Delete to confirm.");
 			return tx`select public.delete_account() as value`;
 		default:
 			throw new Failure("Unknown operation");
 	}
 }
 
-export function createHandler(sql: SQL, secret: string, mail: Mail, local = false) {
+export function createHandler(
+	sql: SQL,
+	secret: string,
+	mail: Mail,
+	local = false,
+	notifications: ReturnType<typeof notificationConfig> = null
+) {
 	if (!secret) throw Error("Missing code secret");
 	const digest = (...parts: string[]) => createHmac("sha256", secret).update(JSON.stringify(parts)).digest("hex");
 	return async function handle(req: Request) {
@@ -92,6 +100,7 @@ export function createHandler(sql: SQL, secret: string, mail: Mail, local = fals
 				const change = op === "change" || op === "confirm";
 				if (!user && !["send", "verify", "preview_group", "preview_code"].includes(op))
 					throw new Failure("Sign in again", "session_not_found");
+				if (op === "notifications") return preferences(tx, notifications, user, key, a);
 				const target = change ? "change:" + user.id : "login:" + email;
 				if (op === "send" || op === "change") {
 					if (
@@ -157,6 +166,9 @@ export function createHandler(sql: SQL, secret: string, mail: Mail, local = fals
 				return row.value ?? null;
 			});
 			if (result instanceof Failure) throw result;
+			if (notifications && op === "push_changes" && acceptedNudge(a.p_mutations, result)) {
+				await wake(notifications).catch(() => console.warn("Nudge delivery deferred to the recovery schedule"));
+			}
 			// Deliver only after the code is committed, outside the database transaction.
 			if (typeof result === "function") {
 				await result();
@@ -243,6 +255,7 @@ export function fromEnv(local = false, env: Record<string, string | undefined> =
 		new SQL({ url, prepare: false, max: 5, idleTimeout: 20 }),
 		env.HANDSHAKE_CODE_SECRET!,
 		verificationMailer(local, env),
-		local && env.HANDSHAKE_DEV_ACCOUNTS === "1" && new URL(url).hostname === "127.0.0.1"
+		local && env.HANDSHAKE_DEV_ACCOUNTS === "1" && new URL(url).hostname === "127.0.0.1",
+		local ? null : notificationConfig(env)
 	);
 }

@@ -95,6 +95,14 @@ SELECT is(private.debt_between('10000000-0000-0000-0000-000000000001', '20000000
 -- ---------------------------------------------------------------------------
 -- Allowed: owner, member and guest, each nudging someone who owes them
 -- ---------------------------------------------------------------------------
+SELECT ok(NOT has_table_privilege('authenticated','auth.nudge_targets','SELECT'), 'subscriptions are private');
+SELECT ok(NOT has_function_privilege('authenticated','auth.claim_nudges()', 'EXECUTE'), 'clients cannot claim jobs');
+INSERT INTO auth.sessions(digest, user_id) VALUES
+    ('browser1','bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'),
+    ('browser2','bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb');
+INSERT INTO auth.nudge_targets(user_id,session_digest,endpoint,p256dh,auth_key)
+    SELECT user_id,digest,'https://example.test/' || digest,'key','auth' FROM auth.sessions WHERE digest IN ('browser1','browser2');
+INSERT INTO auth.nudge_targets(user_id) VALUES ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb');
 SELECT is(pg_temp.try('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', pg_temp.nudge('60000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-0000000000b1', '300')), 'applied', 'the owner nudges Sam, who owes them');
 SELECT results_eq(
     $$ SELECT group_id, from_member_id, to_member_id, amount_cents, row_version = (SELECT head_version FROM public.groups WHERE id = n.group_id)
@@ -111,6 +119,18 @@ SELECT is((SELECT count(*) FROM public.nudges WHERE from_member_id = '20000000-0
 -- ---------------------------------------------------------------------------
 -- Refused
 -- ---------------------------------------------------------------------------
+SELECT is((SELECT count(*) FROM auth.nudge_jobs),3::bigint,'only opted-in Sam gets jobs, once per destination despite replay');
+CREATE FUNCTION pg_temp.claim_count() RETURNS bigint LANGUAGE sql SET role = 'handshake_app' AS $$
+    SELECT count(*) FROM auth.claim_nudges() WHERE eligible
+$$;
+SELECT is(pg_temp.claim_count(),3::bigint,'two browsers and one email are eligible');
+SELECT is(pg_temp.claim_count(),0::bigint,'concurrent worker cannot claim leased jobs');
+DELETE FROM auth.sessions WHERE digest='browser1';
+DELETE FROM auth.nudge_targets WHERE session_digest IS NULL AND user_id='bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+SELECT is((SELECT count(*) FROM auth.nudge_jobs),1::bigint,'sign-out and opt-out cancel pending deliveries');
+UPDATE auth.sessions SET expires=now() WHERE digest='browser2';
+UPDATE auth.nudge_jobs SET due_at=now();
+SELECT is((SELECT eligible FROM auth.claim_nudges()),false,'expired session cannot receive a retry');
 SELECT is(pg_temp.try('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', pg_temp.nudge('60000000-0000-0000-0000-000000000009', '20000000-0000-0000-0000-0000000000d1', '200')), 'HS422', 'Alex can''t nudge Gus: Alex owes Gus');
 SELECT is(pg_temp.reason('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', pg_temp.nudge('60000000-0000-0000-0000-000000000009', '20000000-0000-0000-0000-0000000000d1', '200')), 'Gus doesn''t owe you anything', '... with that reason');
 SELECT is(pg_temp.try('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', pg_temp.nudge('60000000-0000-0000-0000-000000000009', '20000000-0000-0000-0000-0000000000a1', '300')), 'HS422', 'Sam can''t nudge Alex: Sam owes Alex');

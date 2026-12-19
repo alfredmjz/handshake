@@ -79,6 +79,6 @@ export async function setMyPicture(picture: string | null): Promise<void> {
 }
 
 // Leaves the person's history behind as a name-only person and removes their login.
-export async function deleteAccount(): Promise<void> {
-	await call("delete_account");
+export async function deleteAccount(confirmation: string): Promise<void> {
+	await call("delete_account", { confirmation });
 }
